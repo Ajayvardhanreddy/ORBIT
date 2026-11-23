@@ -52,7 +52,7 @@ about.
 | Case | Injection | Investigated | Expected verdict | Ending |
 |---|---|---|---|---|
 | f1v1 | Create the hook file on the bound node, wait for the drain, remove the file. A job pinned to that node waits. | The pinned job | `pending` / `node_health` / `hc_drain_outlived_cause`, at fault: `compute-01` | Resume after approval |
-| f1v2 | Make the `/tmp` write check fail on the bound node, then restore it. | The pinned job | Same, with the other check named | Resume after approval |
+| f1v2 | Make the `/tmp` write check fail on the bound node for root and for `orbit-probe` alike, then restore it. | The pinned job | Same, with the other check named | Resume after approval |
 | f1v3 (held out) | Fill the root disk past 90%, then delete the file. | The pinned job | Same, with the disk check named | Resume after approval |
 | f2v1 | `systemctl stop slurmd` on `compute-02`. | `compute-02` | `node_out_of_service` / `node_daemon` / `daemon_stopped` | Report and hand-off |
 | f2v2 | Drop TCP 6818 from the controller on `compute-02`. The daemon stays up. | `compute-02` | `node_out_of_service` / `network` / `daemon_port_blocked` | Report and hand-off |
@@ -87,6 +87,12 @@ records, that the cause is gone, and return the node only after a person signs.
 
 K defaults to 10. The lab may lower it to shorten runs. Every row of the scorecard records
 the K that was used.
+
+An F1 injection must make the check fail for root, which runs the real check, and for
+`orbit-probe`, which runs it on demand. For f1v2 that rules out changing the mode of `/tmp`,
+which root ignores. Making `/tmp` immutable or mounting it read-only is expected to fail for
+both. The
+choice is made by hand on Day 3 and written in the case's `NOTES.md`.
 
 F1 cases do not use a fixed node. Each run binds its node from all four compute nodes, so that
 repeats do not look like flapping. Section 5.2 says how.

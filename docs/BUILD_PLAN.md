@@ -191,8 +191,11 @@ Farm, in `farm/`:
   (nominal, same hardware). Partitions `eda` (01 and 02, default) and `himem` (03 and 04).
 - Health check: the reason becomes `[HC] <check>` with `; ` between checks. Check names are
   `forced_failure`, `root_disk_full` and `tmp_not_writable`. Log one JSON line per run under
-  the syslog tag `slurm-healthcheck`. Add `--check-only`, which runs the checks, prints the
-  JSON line and never calls `scontrol`. Keep the test hook.
+  the syslog tag `slurm-healthcheck`. Add `--check-only`, which runs the checks and prints
+  the JSON line on standard output. It never calls `scontrol` and never writes to syslog, so
+  a probe run is never recorded as a `health.check_run`. Keep the test hook.
+- The checks give the same result run by root, as slurmd runs them, and run by `orbit-probe`:
+  unique temporary names, cleanup on exit, and no read that needs root (`DECISIONS.md` D-25).
 - Logs: rsyslog on each compute node forwards the health check lines and slurmd lines to the
   controller on 514/tcp. The controller writes them under `/var/log/remote/<host>/`.
 - Users on the controller: `orbit` (in group `adm`, no sudo) and `orbit-exec` (no sudo yet).
@@ -238,6 +241,10 @@ Acceptance:
 - `orbit-01` answers the controller on port 8080 with a test listener, and the security
   group has no rule that opens 8080 to the internet.
 - A nightly stop and a morning start bring the cluster back with no hand fixes.
+- On a healthy node and under each of the three health faults, the check gives the same
+  result as root and as `orbit-probe`. A probe run leaves nothing behind: the next real run
+  gives the same result, and the number of health check lines in the log grows by the real
+  runs only.
 
 ### Day 2: the evidence path, end to end
 
@@ -363,7 +370,8 @@ Acceptance:
   The contract and the test list are in `sbin/README.md`.
 - Install: `/etc/orbit/exec.toml` and `/etc/orbit/allowed_signers` owned by root, the
   sudoers rule for `orbit-exec` checked with `visudo -c`, a systemd unit for the executor.
-- Verifier: the three checks in `DATA_CONTRACTS.md`, section 6.3.
+- Verifier: the three checks in `DATA_CONTRACTS.md`, section 6.3. `health_check_passes` rests
+  on the real health check's next run after the action. The probe result supports it.
 
 Refusal tests. Each must refuse, and each refusal must appear in the store and in the report:
 

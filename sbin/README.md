@@ -129,7 +129,7 @@ exactly two values:
 | Requested | Does |
 |---|---|
 | empty, or `node` | Prints the node probe |
-| `health` | Runs the site health check with `--check-only` and prints its JSON line |
+| `health` | Runs the site health check with `--check-only` and prints its JSON line. That mode never writes to syslog, and gives the same result as the real check run by root. |
 
 Anything else prints `{"error": "unknown request"}` and exits 2.
 

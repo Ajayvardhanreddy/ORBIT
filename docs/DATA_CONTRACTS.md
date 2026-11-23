@@ -128,7 +128,7 @@ The evidence table is append-only. A correction is a new record, never an edit.
 | `config.revision` | config | `path`, `sha256`, `previous_sha256`, `diff`, `changed_keys` (list of `scope`, `key`, `before`, `after`) | confwatch |
 | `accounting.node_event` | node | `state`, `reason`, `start`, `end`, `user` | accounting |
 | `probe.node` | node | `reachable`, `daemon_active`, `daemon_process_state`, `port_listening`, `port_reachable_from_admin_host`, `uptime_s` | nodeprobe |
-| `probe.health_check` | node | Same as `health.check_run`, with `on_demand: true`. The check runs with `--check-only` and never drains. | nodeprobe |
+| `probe.health_check` | node | Same as `health.check_run`, with `on_demand: true`. The check runs with `--check-only` as `orbit-probe`. It never drains and never writes to syslog, so it is never also recorded as a `health.check_run`. | nodeprobe |
 | `collector.gap` | cell | `collector`, `command`, `error`, `since` | any collector |
 | `exec.observed` | plan | `action`, `nodes`, `would_run` (the argument list) | executor |
 | `exec.action` | plan | `action`, `nodes`, `command`, `exit_code`, `stdout`, `stderr`, `approver`, `key_fingerprint`, `nonce` | executor |
@@ -463,10 +463,12 @@ After `applied`, `orbit verify` checks postconditions against evidence newer tha
 | Check | Passes when |
 |---|---|
 | `nodes_in_service` | Each node has a `node.in_service` record after the action and no later `node.out_of_service`. |
-| `health_check_passes` | An on-demand `probe.health_check` on each node, asked for after the action, is `ok`. |
+| `health_check_passes` | Each node has a `health.check_run` that is `ok`, run by the real health check after the action. An on-demand `probe.health_check` asked for after the action is kept as supporting evidence. It does not decide the check. |
 | `waiting_job_started` | If the investigation's subject was a pending job, it has a `job.state_change` to running. Otherwise `not_applicable`. |
 
-Verification waits up to 90 seconds for fresh evidence. v0.1 runs no canary job.
+Verification waits up to 90 seconds for fresh evidence, three intervals of the lab's health
+check. If the lab shows that is too short, the wait is raised in config and the value seen is
+recorded in the scheduler-facts skill. v0.1 runs no canary job.
 
 ## 7. HTTP API, version 1
 

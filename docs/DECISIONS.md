@@ -320,3 +320,26 @@ The mode and the acknowledgement switch still apply.
 
 **Reopen if.** The inverse of any action can do more than return its nodes to their earlier
 out-of-service state.
+
+## D-25. The probe and the real health check give the same answer, and the real one decides
+
+**Decision.** The health check gives the same result run by root, as slurmd runs it, and run
+by `orbit-probe` through the probe. It uses unique temporary names, cleans up, and makes no
+read that needs root. `--check-only` never calls `scontrol` and never writes to syslog. After
+an action, `health_check_passes` needs a passing real `health.check_run`. The probe's result
+is kept as supporting evidence.
+
+**Why.** The two runs are made by different users. A fault that only one of them sees, such
+as a mode change on `/tmp` that root ignores, would make the probe and the real check
+disagree. Verification would then rest on the weaker signal. A probe run that logged under
+the health check's tag would also be counted as a pass towards K, so asking would change the
+answer.
+
+**Considered.**
+
+- Running the probe's check as root through a narrow sudo rule. That adds a privilege to
+  every compute node to fix a difference that careful checks avoid.
+- Letting the probe decide verification on its own. It is the user's view, not the
+  scheduler's.
+
+**Reopen if.** A check is added that needs root to read what it checks.
