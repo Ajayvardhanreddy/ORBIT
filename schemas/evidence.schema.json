@@ -122,7 +122,8 @@
       "enum": [
         "no_approval", "not_canonical", "signature_invalid", "approval_expired", "plan_expired",
         "plan_hash_mismatch", "cell_mismatch", "nonce_reused", "unknown_action", "bad_node_name",
-        "node_not_in_plan", "node_not_hc_drained", "state_changed", "scope_too_large", "not_acknowledged"
+        "node_not_in_plan", "node_not_hc_drained", "state_changed", "scope_too_large", "not_acknowledged",
+        "rollback_too_late", "no_forward_action"
       ]
     }
   }

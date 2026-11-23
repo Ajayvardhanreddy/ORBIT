@@ -399,7 +399,8 @@ approvals, with a passphrase, not the login key.
 | `plan_sha256` equals the hash of the plan | Yes | Yes, recomputed from the plan it pulled | No. It never sees the plan. |
 | The signature verifies for `approver` in `allowed_signers` | No. The server stores it and cannot vouch for it. | Yes | Yes |
 | `cell` is this cell | Not applicable | Yes | Yes |
-| Now is between `issued_at` and `expires_at`, with 60 seconds of skew | Yes | Yes | Yes |
+| Forward action: now is between `issued_at` and `expires_at`, with 60 seconds of skew | Yes | Yes | Yes |
+| Inverse action: the forward action ran, the inverse has not, and at most 30 minutes have passed since the forward action as the wrapper recorded it. The approval's expiry does not apply. | No | Yes, from the plan's states | Yes. Its nonce record is the authority. |
 | The nonce was never used | No | Yes | Yes. Its root-owned log is the authority. |
 | `action` is a known action | Yes | Yes | Yes, from a fixed table |
 | `nodes` equals the plan's action nodes | Yes | Yes | Not applicable |
@@ -417,7 +418,7 @@ depend on the executor being honest.
 | Action | Scheduler | Exact command | When |
 |---|---|---|---|
 | `slurm-resume` | Slurm | `scontrol update nodename=<list> state=resume` | A valid approval, and each node is closed with an `[HC]` note |
-| `slurm-redrain` | Slurm | `scontrol update nodename=<list> state=drain reason="[ORBIT] rollback <plan id>"` | The inverse. Same approval, only after its forward action ran, only once, within 30 minutes. A node already out of service is left as it is. |
+| `slurm-redrain` | Slurm | `scontrol update nodename=<list> state=drain reason="[ORBIT] rollback <plan id>"` | The inverse. Same approval, only after its forward action ran, only once, within 30 minutes of the forward action as the wrapper recorded it. The approval's expiry does not apply to it. A node already out of service is left as it is. |
 | `lsf-open` | LSF | `badmin hopen -C "<plan id>" -i orbit_hc <hosts>` | Day 9 onward. Only hosts closed under the lock id `orbit_hc`. |
 | `lsf-reclose` | LSF | `badmin hclose -C "[ORBIT] rollback <plan id>" -i orbit_hc <hosts>` | The inverse of `lsf-open`. |
 
@@ -427,6 +428,8 @@ in `DECISIONS.md` and the owner's approval first.
 
 A rollback note starts with `[ORBIT]`, not `[HC]`. ORBIT therefore treats its own rollback
 like a person's drain and never resumes it by itself.
+
+What an inverse costs in trust: a signed resume also authorises one redrain of the same nodes, within 30 minutes of the resume as the wrapper recorded it. The server decides when to ask for it. So the server, the `orbit-exec` user, or anyone who can tamper with the executor's plain-HTTP connection in the lab can drain again, once, the nodes ORBIT resumed in the last 30 minutes, and nothing else. The mode and the acknowledgement switch still apply. See `DECISIONS.md` D-24.
 
 ### 6.2 Reason codes for a refusal
 
@@ -439,7 +442,7 @@ like a person's drain and never resumes it by itself.
 | `plan_expired` | The plan is older than its lifetime. |
 | `plan_hash_mismatch` | The plan's hash is not the approved hash. |
 | `cell_mismatch` | The approval names another cell. |
-| `nonce_reused` | This approval was already used. |
+| `nonce_reused` | This approval was already used, or its inverse already ran. |
 | `unknown_action` | The action is not in the wrapper's table. |
 | `bad_node_name` | A node name is malformed or unknown to the scheduler. |
 | `node_not_in_plan` | The approval's nodes differ from the plan's. |
@@ -447,6 +450,8 @@ like a person's drain and never resumes it by itself.
 | `state_changed` | Live state differs from the plan's `expected_state`. |
 | `scope_too_large` | The plan touches more than half of a partition. |
 | `not_acknowledged` | Mode is `approve` but the acknowledgement switch is off. |
+| `rollback_too_late` | An inverse arrived more than 30 minutes after its forward action. |
+| `no_forward_action` | An inverse arrived for an approval whose forward action never ran. |
 
 In `observe` mode the executor writes `exec.observed` instead. That is the normal outcome of
 the mode, not a refusal.

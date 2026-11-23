@@ -43,7 +43,12 @@ ORBIT is split by what each part is allowed to do.
   `verify`.
 
 If the server or the model is fully compromised, it can write a false report. It cannot make
-the farm change.
+the farm change, with one bounded exception. A signed resume also authorises one redrain of
+the same nodes, within 30 minutes of the resume as the wrapper recorded it. The server
+decides when to ask for it. So the server, the `orbit-exec` user, or anyone who can tamper
+with the executor's plain-HTTP connection in the lab can drain again, once, the nodes ORBIT
+resumed in the last 30 minutes, and nothing else. The mode and the acknowledgement switch
+still apply.
 
 The full design, with sequence and state diagrams, is in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

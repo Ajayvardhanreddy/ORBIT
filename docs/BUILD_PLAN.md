@@ -379,6 +379,9 @@ Refusal tests. Each must refuse, and each refusal must appear in the store and i
 - an approval used twice
 - an approval for another cell
 - a plan that touches more than half of a partition
+- a rollback more than 30 minutes after its forward action
+- a rollback for a plan whose forward action never ran
+- a second rollback of the same plan
 
 Acceptance:
 

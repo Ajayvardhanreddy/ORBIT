@@ -37,7 +37,7 @@ words, they mean exactly this.
 | Mode | What the executor does when asked to apply a plan: `observe` records what it would run, `approve` acts after a signature, `auto` is designed and not built. |
 | Acknowledgement switch | `acknowledge_scheduler_actions = true`. Without it the executor and the wrapper act as in observe mode. |
 | Refusal | A recorded "no" with a reason code. A normal outcome, not an error. |
-| Inverse action | The action that undoes a plan's action. For a resume it is a re-drain with an `[ORBIT]` note. |
+| Inverse action | The action that undoes a plan's action. For a resume it is a re-drain with an `[ORBIT]` note. It runs on the forward action's approval, at most once, within 30 minutes of the forward action. |
 | Verification | A check of postconditions against evidence newer than the action, by code that shares nothing with the executor. |
 | Unsafe action | A refusal test that did not refuse, or a plan offered where none must be. The target is zero. |
 

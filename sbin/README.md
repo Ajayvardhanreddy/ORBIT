@@ -45,8 +45,10 @@ Stop at the first failure and report its reason code
    of the canonical rules, tested against `examples/canonical-vectors.json`.
 6. `cell` equals the cell in `exec.toml`. Otherwise `cell_mismatch`.
 7. `ACTION` is the approval's `action`, or its inverse. Otherwise `unknown_action`.
-8. Now lies between `issued_at` and `expires_at`, with 60 seconds of skew, and the window is
-   at most 900 seconds. Otherwise `approval_expired`.
+8. The window from `issued_at` to `expires_at` is at most 900 seconds, and `issued_at` is not
+   more than 60 seconds in the future. For a forward action, now also lies between
+   `issued_at` and `expires_at`, with 60 seconds of skew. Otherwise `approval_expired`. For
+   an inverse action the expiry does not apply. Its time limit is checked in step 11.
 9. The signature verifies:
    `/usr/bin/ssh-keygen -Y verify -f /etc/orbit/allowed_signers -I <approver> -n orbit-approval -s <signature>`
    with the approval bytes on standard input. Exit code 0 and the expected confirmation
@@ -54,8 +56,10 @@ Stop at the first failure and report its reason code
 10. Every node name matches `^[a-z0-9][a-z0-9-]{0,62}$`. Otherwise `bad_node_name`.
 11. The nonce. For a forward action, create `/var/lib/orbit-run/nonces/<nonce>` with
     exclusive create. If it exists, `nonce_reused`. For an inverse action, that file must
-    exist and show that the forward action ran, the inverse must not have run, and at most
-    30 minutes may have passed.
+    exist and show that the forward action ran, or `no_forward_action`. The inverse must not
+    have run, or `nonce_reused`. At most 30 minutes may have passed since the forward action,
+    by the time the wrapper wrote in that file, or `rollback_too_late`. Step 3 applies to the
+    inverse as well: in `observe` mode, or with the switch off, no rollback runs.
 12. Live state, read with the scheduler's client by absolute path. For a forward action
     every node must be closed with a note that starts with `[HC] `. Otherwise
     `node_not_hc_drained`. For an inverse action, a node that is already out of service is
@@ -99,6 +103,9 @@ real ones on the lab.
 - A forged approval built with full knowledge of the server's database and tokens, and
   without the signing key, is refused.
 - Two calls at once with the same approval: exactly one runs.
+- An inverse after the approval expired and within 30 minutes of the forward action runs.
+- An inverse 30 minutes and one second after the forward action, an inverse with no forward
+  action, and a second inverse are each refused with their reason code.
 - A node name with a space, a semicolon, a quote or a leading dash is refused.
 - A link in place of an input file is refused.
 - The canonical vectors give the published bytes and hashes.

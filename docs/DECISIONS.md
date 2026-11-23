@@ -88,6 +88,10 @@ and tokens from the site's secret store.
 Changing the farm still needs a signature the network never carries in a reusable form: an
 approval names one plan, one node list, one nonce and expires in 15 minutes.
 
+**Amended 2026-11-23 by D-24.** Someone who can tamper with the executor's connection can
+also make it ask for the one rollback a signed resume allows: a redrain of the nodes ORBIT
+resumed in the last 30 minutes.
+
 ## D-07. Docker Compose first, a Helm chart last, scheduler nodes stay machines
 
 **Decision.** The server runs under Docker Compose on one VM. A Helm chart and a k3s smoke
@@ -224,6 +228,8 @@ Changes made under this entry, one line each, newest last:
 
 - 2026-11-23: `orbit.truth/1` gains the optional `role_pools` and `target_check`, and
   `orbit.run/1` gains the required `order` and `bindings` (D-23).
+- 2026-11-23: `orbit.evidence/1` gains the refusal codes `rollback_too_late` and
+  `no_forward_action` (D-24).
 
 ## D-22. No secret at boot travels through user data, a command line or Terraform state
 
@@ -285,3 +291,32 @@ is flapping. So the lab was wrong, not the rule.
 
 **Reopen if.** The lab gets fewer than two compute nodes in a partition, or a case has to
 run on one fixed node.
+
+## D-24. A rollback runs on the forward approval, within 30 minutes of the forward action
+
+**Decision.** The approval's expiry applies to the forward action only. The inverse runs when
+four things hold: the signature verifies, the nonce record shows the forward action ran, the
+inverse has not run, and at most 30 minutes have passed since the forward action as the
+wrapper recorded it. The mode and the acknowledgement switch apply to both. A late rollback
+is refused with `rollback_too_late`, and one with no forward action with `no_forward_action`.
+
+**Why.** Revision 4 allowed a redrain within 30 minutes of the resume, but the wrapper
+checked the approval's expiry (15 minutes at most) first. So a rollback 16 minutes after
+approval was refused as `approval_expired`. Measuring from the wrapper's own record also
+keeps the time limit out of the reach of the server's clock.
+
+**What it costs.** A signed resume also authorises one redrain of the same nodes, within 30 minutes of the
+resume as the wrapper recorded it. The server decides when to ask for it. So the server, the
+`orbit-exec` user, or anyone who can tamper with the executor's plain-HTTP connection in the
+lab can drain again, once, the nodes ORBIT resumed in the last 30 minutes, and nothing else.
+The mode and the acknowledgement switch still apply.
+
+**Considered.**
+
+- A second signature for every rollback. It is safer, but a rollback is usually needed when
+  nobody is watching, and the redrain only returns the nodes to the state they were in
+  before the resume, with an `[ORBIT]` note that ORBIT never resumes by itself.
+- Extending the approval's lifetime to 30 minutes. That widens the forward window too.
+
+**Reopen if.** The inverse of any action can do more than return its nodes to their earlier
+out-of-service state.

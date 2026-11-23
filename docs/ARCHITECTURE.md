@@ -122,7 +122,13 @@ certificates between cells and the server. See `DECISIONS.md` D-06.
 
 The consequence to remember: if the server or the model is fully compromised, it can write
 false reports. It cannot make the farm change, because a change needs a signature made on the
-operator's machine and checked by root-owned code on the admin host.
+operator's machine and checked by root-owned code on the admin host. There is one bounded
+exception. A signed resume also authorises one redrain of the same nodes, within 30 minutes
+of the resume as the wrapper recorded it. The server decides when to ask for it. So the
+server, the `orbit-exec` user, or anyone who can tamper with the executor's plain-HTTP
+connection in the lab can drain again, once, the nodes ORBIT resumed in the last 30 minutes,
+and nothing else. The mode and the acknowledgement switch still apply. See `DECISIONS.md`
+D-24.
 
 No secret is placed in EC2 user data, on a command line, in Terraform state or in a traced
 shell. Any local user on an instance can read its user data through IMDS, and the MUNGE key
