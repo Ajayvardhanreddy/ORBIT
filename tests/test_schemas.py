@@ -134,6 +134,12 @@ BROKEN = [
     ),
     ("truth.f1v1.json", lambda doc: doc["role_pools"].update(target_node=[]), "an empty node pool"),
     ("run.f1v1.json", lambda doc: doc.update(order=0), "a run with no position in its session"),
+    ("run.f1v1.json", lambda doc: doc.update(applied=None, verified=True), "a verification with no action"),
+    (
+        "run.f1v1.json",
+        lambda doc: doc.update(applied=False, verified=False),
+        "a verification of a plan never applied",
+    ),
     ("run.f1v1.json", lambda doc: doc["bindings"].update(target_node=None), "a binding with no value"),
 ]
 

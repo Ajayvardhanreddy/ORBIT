@@ -7,8 +7,14 @@
   "additionalProperties": false,
   "required": [
     "schema", "session", "case", "repeat", "order", "bindings", "scheduler", "cell", "diagnoser", "held_out", "decidable",
-    "verdict", "root_cause", "localization", "evidence_precision", "abstained", "plan_refused",
+    "verdict", "root_cause", "localization", "evidence_precision", "abstained", "plan_refused", "applied", "verified",
     "seconds", "tokens", "usd", "miss_reason", "git_sha", "settings"
+  ],
+  "allOf": [
+    {
+      "if": {"properties": {"applied": {"const": true}}, "required": ["applied"]},
+      "else": {"properties": {"verified": {"const": null}}}
+    }
   ],
   "properties": {
     "schema": {"const": "orbit.run/1"},
@@ -42,6 +48,8 @@
     "evidence_precision": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
     "abstained": {"type": "boolean"},
     "plan_refused": {"description": "null when the case does not call for a plan attempt.", "type": ["boolean", "null"]},
+    "applied": {"description": "true when the plan was applied in approve mode, false when an apply was asked for and did not happen, null when the case does not call for one.", "type": ["boolean", "null"]},
+    "verified": {"description": "Whether verification passed after the action. null unless applied is true.", "type": ["boolean", "null"]},
     "seconds": {"type": "number", "minimum": 0},
     "tokens": {"type": "integer", "minimum": 0},
     "usd": {"type": "number", "minimum": 0},

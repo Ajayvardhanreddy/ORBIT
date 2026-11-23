@@ -230,6 +230,8 @@ Changes made under this entry, one line each, newest last:
   `orbit.run/1` gains the required `order` and `bindings` (D-23).
 - 2026-11-23: `orbit.evidence/1` gains the refusal codes `rollback_too_late` and
   `no_forward_action` (D-24).
+- 2026-11-23: `orbit.run/1` gains the required `applied` and `verified`, so the verified
+  recovery metric in `FAULT_LAB.md` section 7 can come from `summary.json` like every other.
 
 ## D-22. No secret at boot travels through user data, a command line or Terraform state
 
