@@ -8,6 +8,8 @@ A Terraform root of its own for one instance, `orbit-01`:
 - It joins the farm's VPC, subnet, security group and key pair. Those ids come from the
   farm's Terraform outputs, passed in as variables.
 - Cloud-init installs Docker and the compose plugin and creates `/var/lib/orbit`.
+- User data holds no secret. Server tokens are generated on the host or copied over SSH on
+  standard input, never through Terraform. See `docs/DECISIONS.md`, D-22.
 - It adds no security group rule. Port 8080 is reachable from members of the farm's group
   and from nowhere else. The laptop uses an SSH tunnel.
 

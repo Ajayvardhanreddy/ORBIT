@@ -124,6 +124,12 @@ The consequence to remember: if the server or the model is fully compromised, it
 false reports. It cannot make the farm change, because a change needs a signature made on the
 operator's machine and checked by root-owned code on the admin host.
 
+No secret is placed in EC2 user data, on a command line, in Terraform state or in a traced
+shell. Any local user on an instance can read its user data through IMDS, and the MUNGE key
+alone is enough to forge a root credential for the scheduler. So the controller generates the
+farm's secrets itself, and a laptop script copies the MUNGE key to the compute nodes over SSH.
+ORBIT's own tokens follow the same rule. See `DECISIONS.md` D-22.
+
 ## 3. Inside the server
 
 ```mermaid

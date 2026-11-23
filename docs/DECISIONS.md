@@ -221,3 +221,38 @@ stored documents, and there are none yet.
 **Reopen if.** Never. It expires by itself on the first real document.
 
 Changes made under this entry, one line each, newest last:
+
+## D-22. No secret at boot travels through user data, a command line or Terraform state
+
+**Decision.** No secret is placed in EC2 user data, on a command line, in Terraform state or
+in a traced shell. The rule covers the farm, `deploy/aws` and ORBIT's tokens.
+
+- The controller generates the MUNGE key at first boot.
+- The controller also generates the probe key pair for `orbit`. Only the public half leaves it.
+- The slurmdbd database password, if one is needed at all, is generated on the controller
+  and never leaves it.
+- `make farm-up` runs `terraform apply`, then a laptop script copies the MUNGE key to each
+  compute node over SSH on standard input, installs the probe public key, and starts the
+  daemons. The script is idempotent and never prints or stores the key.
+
+**Why.** Any local process on an instance can read that instance's user data through IMDS,
+because IMDSv2 does not check which user asks. Whoever holds the MUNGE key can forge a
+credential for any uid, including root, and Slurm trusts it. The Revision 4 plan put the key
+in user data. That would have let `orbit`, or any job on a compute node, change the scheduler,
+while the check "`scontrol update` fails as orbit" still passed.
+
+**Considered.**
+
+- Blocking IMDS for non-root users with an iptables owner rule. This fences one exit only.
+  The key would still sit in Terraform state, in `describe-instance-attribute` output for
+  anyone with read access to the AWS account, and in the cloud-init log under `set -x`.
+- SSM Parameter Store with an instance role. This is worse. The role's credentials are
+  served by IMDS, so any local user could fetch the key again.
+- Having the controller push the key to the compute nodes. That needs a controller-to-compute
+  root SSH path, a new trust edge. The laptop relay avoids it.
+
+**Cost.** The build is no longer a single `terraform apply`. It needs SSH from the laptop,
+so `update-ssh-ip.sh` matters on rebuild days.
+
+**Reopen if.** An instance role is ever added. IMDS then serves credentials, and blocking it
+for non-root users becomes necessary as well.

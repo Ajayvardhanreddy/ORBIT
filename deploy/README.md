@@ -27,6 +27,9 @@ The reasons are in [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), section 2.
 
 - One command installs, and running it twice changes nothing.
 - No secret is committed. Samples end in `.example`.
+- No secret is placed in EC2 user data, on a command line, in Terraform state or in a
+  traced shell (`set -x`). A host generates its own secrets, or receives them over SSH on
+  standard input. See `docs/DECISIONS.md`, D-22.
 - Files under `/etc/orbit` that decide what may act (`exec.toml`, `allowed_signers`) are
   owned by root and not writable by anyone else.
 - The server's port is reached through an SSH tunnel. It is never opened to the internet.

@@ -170,12 +170,23 @@ Farm, in `farm/`:
   id, the security group id and the key name.
 - Bootstrap in cloud-init through `templatefile`: install MUNGE and Slurm, write `slurm.conf`
   and `cgroup.conf` from `farm/config/`, install the health check, start the services.
-- MUNGE key and the probe key pair: generate them with Terraform resources and pass them in
-  user data. This puts secrets in Terraform state. State is local and git-ignored. Say so in
-  the README as a lab shortcut.
+- Secrets, by `DECISIONS.md` D-22: no secret is placed in user data, on a command line, in
+  Terraform state or in a traced shell. User data takes only hostnames and addresses as
+  inputs, and the parts of the bootstrap that touch a secret do not run under `set -x`.
+  - The controller generates the MUNGE key at first boot, 0400 `munge:munge`.
+  - The controller generates the probe key pair for the `orbit` user. Only the public half
+    leaves it.
+  - `make farm-up` runs `terraform apply`, then `farm/scripts/distribute-secrets.sh` from the
+    laptop. The script waits for cloud-init on every host, copies the MUNGE key from the
+    controller to each compute node over SSH on standard input, installs the probe public key
+    for `orbit-probe`, and starts `munge` and `slurmd`. It compares key hashes without
+    printing the key, so a rebuilt controller (new key) leads to a fresh copy and a restart
+    of `munge` everywhere. It is idempotent and never prints or stores the key.
 - Accounting: MariaDB and `slurmdbd` on the controller, with a small buffer pool because the
   controller has 2 GB. Switch to `accounting_storage/slurmdbd`. Add the cluster, an `eda`
-  account and the users with `sacctmgr`.
+  account and the users with `sacctmgr`. Try MariaDB `unix_socket` authentication for the
+  `slurm` user first, so no database password exists. If slurmdbd cannot use it, generate the
+  password on the controller, keep it in a 0600 `slurmdbd.conf`, and never send it anywhere.
 - `slurm.conf`: nodes `compute-[01-04]`. Feature `std` on 01 and 02, `himem` on 03 and 04
   (nominal, same hardware). Partitions `eda` (01 and 02, default) and `himem` (03 and 04).
 - Health check: the reason becomes `[HC] <check>` with `; ` between checks. Check names are
@@ -202,7 +213,18 @@ Server host, in `deploy/aws/`:
 
 Acceptance:
 
-- `terraform destroy` then `terraform apply` gives a working cluster with no SSH steps.
+- `make farm-down` then `make farm-up` gives a working cluster with no manual steps.
+- No secret is in user data. As `orbit`, as `orbit-exec`, and from inside a batch job on a
+  compute node, fetch the instance user data through IMDS. Its SHA-256 equals the hash of the
+  user data rendered from the repository, and a repository test shows the template's inputs
+  are only hostnames and addresses.
+- No secret is in a log. On every node, the cloud-init output log and the journal hold no
+  copy of the MUNGE key in raw, base64 or hex form. The check prints counts only. This
+  matters because `orbit` is in group `adm`, which can read both.
+- The MUNGE key is 0400 `munge:munge` on every node, with the same SHA-256 everywhere,
+  checked without printing the key.
+- `terraform state list` shows no resource that generates a secret, such as `random_*` or
+  `tls_private_key`. Never read the state itself.
 - `sinfo` shows four idle nodes in two partitions. `srun -N2 hostname` runs on two nodes.
 - `sacct` returns the job afterwards.
 - Creating the hook file drains the node with `[HC] forced_failure` in about 30 seconds, and
