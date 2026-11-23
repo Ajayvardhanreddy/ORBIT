@@ -37,6 +37,10 @@ orbit.env
 !orbit.env.example
 tokens.toml
 
+# ===== Vendor software =====
+# IBM LSF Community Edition packages. Licensed by IBM, never committed or published.
+/lsf/
+
 # ===== ORBIT working files =====
 # Reports saved by `orbit why`, the static console export, local databases.
 /reports/
