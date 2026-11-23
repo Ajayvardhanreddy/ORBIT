@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orbit-farm"
+version = "0.1.0.dev0"
+description = "Fault investigation and supervised recovery for batch compute farms"
+readme = "README.md"
+requires-python = ">=3.12"
+# The base install has no third-party dependency. The agent, the executor and the CLI run on
+# the standard library alone. See docs/DECISIONS.md, D-11.
+dependencies = []
+
+[project.optional-dependencies]
+# Only orbit-server may use these.
+server = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "jinja2>=3.1",
+    "httpx>=0.27",
+]
+dev = [
+    "pytest>=8",
+    # Pinned to one minor version: the formatter's output may change between them.
+    "ruff>=0.17.6,<0.18",
+    "jsonschema>=4.20",
+]
+
+[project.scripts]
+orbit = "orbit.cli.main:main"
+orbit-agent = "orbit.agent.__main__:main"
+orbit-exec = "orbit.exec.__main__:main"
+orbit-server = "orbit.server.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"orbit.web" = ["static/**/*", "templates/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "tests", "lab", "scripts"]
+extend-exclude = ["farm", "docs"]
+# Lint .claude/hooks whenever it exists, also when git ignores that folder.
+respect-gitignore = false
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+    "S603",   # subprocess without shell: this project calls ssh-keygen and scheduler clients on purpose
+    "S607",   # partial executable path: resolved with shutil.which where it matters
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+".claude/hooks/**" = ["S101"]

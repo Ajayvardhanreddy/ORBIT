@@ -1,0 +1,12 @@
+# Files copied from the original lab repository that held em dashes when they were copied.
+# Format: count<TAB>path. A listed file may hold that many or fewer. See farm/ORIGIN.md.
+# Lower a number when you clean a file up. Never raise one.
+2	farm/.gitignore
+31	farm/README.md
+1	farm/config/cgroup.conf
+2	farm/config/slurm.conf
+70	farm/docs/PRODUCTION_SCALE_ARCHITECTURE.md
+2	farm/infra/terraform/main.tf
+1	farm/infra/terraform/terraform.tfvars.example
+2	farm/infra/terraform/variables.tf
+1	farm/scripts/update-ssh-ip.sh

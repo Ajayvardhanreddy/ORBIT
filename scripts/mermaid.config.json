@@ -1,0 +1,15 @@
+{
+  "fontFamily": "Inter, 'Helvetica Neue', Arial, sans-serif",
+  "themeVariables": {
+    "fontFamily": "Inter, 'Helvetica Neue', Arial, sans-serif"
+  },
+  "flowchart": {
+    "wrappingWidth": 280,
+    "htmlLabels": true
+  },
+  "sequence": {
+    "actorFontFamily": "Inter, 'Helvetica Neue', Arial, sans-serif",
+    "noteFontFamily": "Inter, 'Helvetica Neue', Arial, sans-serif",
+    "messageFontFamily": "Inter, 'Helvetica Neue', Arial, sans-serif"
+  }
+}

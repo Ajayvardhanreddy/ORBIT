@@ -1,0 +1,64 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: lint, text check, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,server]"
+      - name: ruff check
+        run: ruff check .
+      - name: ruff format check
+        run: ruff format --check .
+      - name: house style and secret check
+        run: |
+          python scripts/check_text.py --count
+          python scripts/refresh_examples.py --check
+      - name: tests (no cluster, no network)
+        run: pytest
+
+  shell:
+    name: shellcheck and bash syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: lab scripts, every warning counts
+        run: shellcheck --external-sources lab/faults/lib.sh lab/faults/*/*.sh
+      - name: farm scripts copied from the original lab, errors only
+        run: shellcheck --severity=error farm/scripts/*.sh
+      - name: bash syntax of the job scripts
+        run: for f in farm/jobs/*.sbatch; do bash -n "$f"; done
+
+  terraform:
+    name: terraform fmt and validate (farm)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: farm/infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.7.5"
+      - name: fmt check
+        run: terraform fmt -check -recursive
+      - name: init, no backend and no AWS credentials needed
+        run: terraform init -backend=false
+      - name: validate
+        run: terraform validate

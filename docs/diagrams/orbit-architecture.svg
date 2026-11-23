@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 712" role="img" aria-labelledby="t d">
+  <title id="t">ORBIT architecture: three processes, three levels of trust</title>
+  <desc id="d">On the operator's laptop: the orbit command, the operator's SSH signing key, and the fault lab runner. On the server host: orbit-server, with the evidence store, rules engine, optional model stage, validator, planner, verifier and a read-only console. It holds no scheduler credential and no approval key. In the cell, on the scheduler's admin host: orbit-agent, which only reads; orbit-exec, which checks an approved plan; and orbit-run, a root-owned wrapper that verifies the operator's signature itself and runs one command. Agents and executors open connections to the server. The server never connects into the cell.</desc>
+  <style>
+    .sans { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .h { font-size: 21px; font-weight: 600; fill: #e8f3f1; letter-spacing: -0.2px; }
+    .sub { font-size: 13.5px; fill: #8ea9ac; }
+    .zone { fill: #0d323b; stroke: #22434a; stroke-width: 1; }
+    .zt { font-size: 15px; font-weight: 600; fill: #e8f3f1; }
+    .zs { font-size: 12.5px; fill: #8ea9ac; }
+    .box { fill: #051b20; stroke: #2c525a; stroke-width: 1; }
+    .box-read { fill: #051b20; stroke: #4a939f; stroke-width: 1.5; }
+    .box-act { fill: #051b20; stroke: #ec835a; stroke-width: 1.5; }
+    .bt { font-size: 15px; font-weight: 600; fill: #e8f3f1; }
+    .bs { font-size: 12px; fill: #bcd1d2; }
+    .row { font-size: 13.5px; fill: #e8f3f1; }
+    .rown { font-size: 12.5px; fill: #8ea9ac; }
+    .rule { stroke: #183840; stroke-width: 1; }
+    .lab { font-size: 12.5px; fill: #bcd1d2; }
+    .lab-act { font-size: 12.5px; fill: #f3a583; font-weight: 600; }
+    .lab-read { font-size: 12.5px; fill: #8be2eb; }
+    .ln { fill: none; stroke: #bcd1d2; stroke-width: 1.6; }
+    .ln-read { fill: none; stroke: #8be2eb; stroke-width: 1.6; }
+    .ln-act { fill: none; stroke: #ec835a; stroke-width: 2; }
+    .ln-lab { fill: none; stroke: #8ea9ac; stroke-width: 1.4; stroke-dasharray: 5 5; }
+    .note { font-size: 13px; fill: #bcd1d2; }
+    .leg { font-size: 12.5px; fill: #bcd1d2; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#bcd1d2"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8be2eb"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ec835a"/></marker>
+    <marker id="al" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8ea9ac"/></marker>
+  </defs>
+
+  <rect width="1200" height="712" rx="14" fill="#0a2b33"/>
+
+  <text x="32" y="46" class="sans h">Three processes, three levels of trust</text>
+  <text x="32" y="68" class="sans sub">An arrow starts at whoever opens the connection. The server never connects into the cell.</text>
+
+  <!-- zones -->
+  <rect class="zone" x="32" y="92" width="270" height="512" rx="12"/>
+  <text x="52" y="122" class="sans zt">Operator's laptop</text>
+
+  <rect class="zone" x="420" y="92" width="340" height="512" rx="12"/>
+  <text x="440" y="122" class="sans zt">Server host</text>
+  <text x="740" y="122" class="mono zs" text-anchor="end">orbit-01</text>
+
+  <rect class="zone" x="880" y="92" width="288" height="512" rx="12"/>
+  <text x="900" y="122" class="sans zt">Cell, on the admin host</text>
+  <text x="1148" y="122" class="mono zs" text-anchor="end">slurm-lab</text>
+
+  <!-- laptop -->
+  <rect class="box" x="52" y="144" width="230" height="78" rx="8"/>
+  <text x="68" y="174" class="mono bt">orbit</text>
+  <text x="68" y="198" class="sans bs">why, plan, approve, apply, verify</text>
+
+  <rect class="box-act" x="52" y="250" width="230" height="92" rx="8"/>
+  <text x="68" y="280" class="sans bt">Operator's SSH key</text>
+  <text x="68" y="304" class="sans bs">Signs one exact plan.</text>
+  <text x="68" y="323" class="sans bs">Never leaves this machine.</text>
+
+  <rect class="box" x="52" y="478" width="230" height="92" rx="8"/>
+  <text x="68" y="508" class="sans bt">Fault lab runner</text>
+  <text x="68" y="532" class="sans bs">Injects known faults.</text>
+  <text x="68" y="551" class="sans bs">Scores every verdict.</text>
+
+  <!-- server -->
+  <rect class="box" x="440" y="144" width="300" height="342" rx="8"/>
+  <text x="458" y="176" class="mono bt">orbit-server</text>
+  <g class="sans">
+    <line class="rule" x1="458" y1="192" x2="722" y2="192"/>
+    <text x="458" y="218" class="row">Evidence store</text><text x="722" y="218" class="rown" text-anchor="end">append-only</text>
+    <line class="rule" x1="458" y1="234" x2="722" y2="234"/>
+    <text x="458" y="260" class="row">Rules engine</text><text x="722" y="260" class="rown" text-anchor="end">the verdict comes first</text>
+    <line class="rule" x1="458" y1="276" x2="722" y2="276"/>
+    <text x="458" y="302" class="row">Model stage</text><text x="722" y="302" class="rown" text-anchor="end">optional, never decides</text>
+    <line class="rule" x1="458" y1="318" x2="722" y2="318"/>
+    <text x="458" y="344" class="row">Validator</text><text x="722" y="344" class="rown" text-anchor="end">cite or drop</text>
+    <line class="rule" x1="458" y1="360" x2="722" y2="360"/>
+    <text x="458" y="386" class="row">Planner</text><text x="722" y="386" class="rown" text-anchor="end">freezes a plan and its hash</text>
+    <line class="rule" x1="458" y1="402" x2="722" y2="402"/>
+    <text x="458" y="428" class="row">Verifier</text><text x="722" y="428" class="rown" text-anchor="end">checks after an action</text>
+    <line class="rule" x1="458" y1="444" x2="722" y2="444"/>
+    <text x="458" y="470" class="row">Console</text><text x="722" y="470" class="rown" text-anchor="end">read-only</text>
+  </g>
+  <text x="440" y="528" class="sans note">Holds no scheduler credential</text>
+  <text x="440" y="548" class="sans note">and no key that can approve.</text>
+  <text x="440" y="578" class="sans zs">If it is compromised, it can lie in a report.</text>
+  <text x="440" y="595" class="sans zs">It cannot change the farm.</text>
+
+  <!-- cell -->
+  <rect class="box-read" x="900" y="144" width="204" height="72" rx="8"/>
+  <text x="916" y="173" class="mono bt">orbit-agent</text>
+  <text x="916" y="197" class="sans bs">user orbit, reads only</text>
+
+  <rect class="box" x="900" y="236" width="204" height="72" rx="8"/>
+  <text x="916" y="265" class="mono bt">orbit-exec</text>
+  <text x="916" y="289" class="sans bs">checks hash and live state</text>
+
+  <rect class="box-act" x="900" y="346" width="204" height="92" rx="8"/>
+  <text x="916" y="375" class="mono bt">orbit-run</text>
+  <text x="916" y="399" class="sans bs">Root-owned wrapper.</text>
+  <text x="916" y="418" class="sans bs">Verifies the signature itself.</text>
+
+  <rect class="box" x="900" y="492" width="204" height="92" rx="8"/>
+  <text x="916" y="522" class="sans bt">Scheduler and nodes</text>
+  <text x="916" y="546" class="sans bs">slurmctld, slurmdbd</text>
+  <text x="916" y="565" class="sans bs">compute-01 to compute-04</text>
+
+  <!-- laptop to server -->
+  <path class="ln" d="M282 183 H438" marker-end="url(#a)"/>
+  <text x="361" y="160" class="sans lab" text-anchor="middle">questions, plans</text>
+  <text x="361" y="176" class="sans lab" text-anchor="middle">via SSH tunnel</text>
+
+  <path class="ln-act" d="M282 296 H438" marker-end="url(#aa)"/>
+  <text x="361" y="288" class="sans lab-act" text-anchor="middle">signed approval</text>
+
+  <!-- cell to server -->
+  <path class="ln-read" d="M900 180 H742" marker-end="url(#ar)"/>
+  <text x="820" y="172" class="sans lab-read" text-anchor="middle">evidence</text>
+
+  <path class="ln-act" d="M900 272 H742" marker-end="url(#aa)"/>
+  <text x="820" y="248" class="sans lab-act" text-anchor="middle">pulls approved</text>
+  <text x="820" y="264" class="sans lab-act" text-anchor="middle">plans</text>
+
+  <!-- inside the cell -->
+  <path class="ln-act" d="M1002 308 V344" marker-end="url(#aa)"/>
+  <text x="1014" y="331" class="sans lab-act">sudo, one rule</text>
+
+  <path class="ln-act" d="M1002 438 V490" marker-end="url(#aa)"/>
+  <text x="1014" y="461" class="sans lab-act">one command,</text>
+  <text x="1014" y="477" class="sans lab-act">or a refusal</text>
+
+  <path class="ln-read" d="M1104 180 H1138 V538 H1106" marker-end="url(#ar)"/>
+  <text transform="translate(1154 360) rotate(90)" class="sans lab-read" text-anchor="middle">reads state, logs, probes</text>
+
+  <!-- lab harness -->
+  <path class="ln-lab" d="M282 524 H350 V634 H1002 V586" marker-end="url(#al)"/>
+  <text x="676" y="626" class="sans lab" text-anchor="middle">injects and clears faults over SSH, outside ORBIT</text>
+
+  <!-- legend -->
+  <g class="sans leg">
+    <line x1="32" y1="680" x2="62" y2="680" class="ln-read"/><text x="70" y="684">reads</text>
+    <line x1="128" y1="680" x2="158" y2="680" class="ln"/><text x="166" y="684">asks</text>
+    <line x1="216" y1="680" x2="246" y2="680" class="ln-act"/><text x="254" y="684">the only path that can change the scheduler: a person's signature, checked by root-owned code</text>
+    <line x1="868" y1="680" x2="898" y2="680" class="ln-lab"/><text x="906" y="684">test harness</text>
+  </g>
+</svg>

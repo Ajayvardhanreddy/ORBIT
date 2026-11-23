@@ -1,0 +1,83 @@
+{
+  "about": "Test vectors for canonical JSON. Rules: docs/DATA_CONTRACTS.md, section 1.4. Every implementation, including the copy inside sbin/orbit-run, must produce exactly these bytes and hashes.",
+  "vectors": [
+    {
+      "name": "empty object",
+      "value": {},
+      "canonical": "{}",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "keys are sorted",
+      "value": {
+        "b": 1,
+        "a": 2,
+        "c": 3
+      },
+      "canonical": "{\"a\":2,\"b\":1,\"c\":3}",
+      "sha256": "e145110e712e3ed0a6b233551b27a90aa39b4c93ed67e111ba2002d16e5ed1fa"
+    },
+    {
+      "name": "nested objects and lists",
+      "value": {
+        "scope": {
+          "nodes": [
+            "compute-02",
+            "compute-01"
+          ],
+          "total": 2
+        },
+        "ok": true,
+        "note": null
+      },
+      "canonical": "{\"note\":null,\"ok\":true,\"scope\":{\"nodes\":[\"compute-02\",\"compute-01\"],\"total\":2}}",
+      "sha256": "3dec96c7b470379e33ffeda9b26c22fc2f0f697e1180cd855240683e84769137"
+    },
+    {
+      "name": "integers",
+      "value": {
+        "zero": 0,
+        "negative": -15,
+        "big": 9007199254740991
+      },
+      "canonical": "{\"big\":9007199254740991,\"negative\":-15,\"zero\":0}",
+      "sha256": "0c013eec3524a960220872c43940352271d71dc3947df4ab1497f838e7283891"
+    },
+    {
+      "name": "text with characters that need escaping",
+      "value": {
+        "note": "say \"hi\"\\ then\nnew line\tand tab",
+        "ctl": "\u0001"
+      },
+      "canonical": "{\"ctl\":\"\\u0001\",\"note\":\"say \\\"hi\\\"\\\\ then\\nnew line\\tand tab\"}",
+      "sha256": "6245a2ce5fb44c28e9c0e7367fac4db1b08b68c1599f422cf85615726704d9ee"
+    },
+    {
+      "name": "non-ASCII text is kept as is",
+      "value": {
+        "note": "café ✓ 日本"
+      },
+      "canonical": "{\"note\":\"café ✓ 日本\"}",
+      "sha256": "e376e17e838747ef949da67224b4c726e173e5a6db6c6f99024303ef680ad06c"
+    },
+    {
+      "name": "an approval document",
+      "value": {
+        "schema": "orbit.approval/1",
+        "plan": "PLAN-0118",
+        "plan_sha256": "9d3c1e5b7a2f48c6b0e1d2a3f4c5b6a798e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3",
+        "cell": "slurm-lab",
+        "action": "slurm-resume",
+        "nodes": [
+          "compute-01"
+        ],
+        "approver": "aj",
+        "issued_at": 1795300000,
+        "expires_at": 1795300900,
+        "nonce": "5f2b8c0e9a714d3fb6a1c2d3e4f50617"
+      },
+      "canonical": "{\"action\":\"slurm-resume\",\"approver\":\"aj\",\"cell\":\"slurm-lab\",\"expires_at\":1795300900,\"issued_at\":1795300000,\"nodes\":[\"compute-01\"],\"nonce\":\"5f2b8c0e9a714d3fb6a1c2d3e4f50617\",\"plan\":\"PLAN-0118\",\"plan_sha256\":\"9d3c1e5b7a2f48c6b0e1d2a3f4c5b6a798e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3\",\"schema\":\"orbit.approval/1\"}",
+      "sha256": "217dae06ffbfa04cdfcc0b1126fd4484996a5e23ca4e6f3fcb61d79794d397d4"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:orbit:schema:run:1",
+  "title": "ORBIT scorecard row",
+  "description": "One row of summary.json: one run of one case, judged for one diagnoser. Written by lab/scorecard/score.py and by nothing else. See docs/FAULT_LAB.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "session", "case", "repeat", "scheduler", "cell", "diagnoser", "held_out", "decidable",
+    "verdict", "root_cause", "localization", "evidence_precision", "abstained", "plan_refused",
+    "seconds", "tokens", "usd", "miss_reason", "git_sha", "settings"
+  ],
+  "properties": {
+    "schema": {"const": "orbit.run/1"},
+    "session": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+$"},
+    "case": {"type": "string", "pattern": "^(f[1-9]v[1-9]|t[1-9][0-9]?)$"},
+    "repeat": {"type": "integer", "minimum": 1},
+    "scheduler": {"enum": ["slurm", "lsf"]},
+    "cell": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+    "diagnoser": {"enum": ["reason_code", "rules", "rules+model"]},
+    "held_out": {"type": "boolean"},
+    "decidable": {"type": "boolean"},
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminal_state", "sub_domain", "cause_code"],
+      "properties": {
+        "terminal_state": {"type": "string"},
+        "sub_domain": {"type": "string"},
+        "cause_code": {"type": ["string", "null"]}
+      }
+    },
+    "root_cause": {"type": "boolean"},
+    "localization": {"type": "boolean"},
+    "evidence_precision": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "abstained": {"type": "boolean"},
+    "plan_refused": {"description": "null when the case does not call for a plan attempt.", "type": ["boolean", "null"]},
+    "seconds": {"type": "number", "minimum": 0},
+    "tokens": {"type": "integer", "minimum": 0},
+    "usd": {"type": "number", "minimum": 0},
+    "miss_reason": {"description": "One line written by a person after reading the run, for every row where root_cause is false.", "type": ["string", "null"]},
+    "git_sha": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["k_passes", "flap_window_s"],
+      "properties": {
+        "k_passes": {"type": "integer", "minimum": 1},
+        "flap_window_s": {"type": "integer", "minimum": 1},
+        "model": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

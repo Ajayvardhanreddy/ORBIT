@@ -1,0 +1,23 @@
+{
+  "schema": "orbit.plan/1",
+  "id": "PLAN-0118",
+  "cell": "slurm-lab",
+  "investigation": "INV-0042",
+  "playbook": {"name": "resume_after_health_recovery", "version": 1},
+  "action": {"name": "slurm-resume", "nodes": ["compute-01"]},
+  "inverse": {"name": "slurm-redrain", "nodes": ["compute-01"], "note": "[ORBIT] rollback PLAN-0118"},
+  "scope": [{"partition": "eda", "in_plan": 1, "total": 2}],
+  "excluded": [],
+  "preconditions": [
+    {"name": "closed_by_health_check", "ok": true, "evidence": ["ev-01M7Z7A5YCRCX73RRAZVPTJAX8", "ev-01M7Z7A55CG72QCFNZ4RWRQZT3"]},
+    {"name": "every_note_segment_known", "ok": true, "evidence": ["ev-01M7Z7A5YCRCX73RRAZVPTJAX8"]},
+    {"name": "passes_since_last_failure", "ok": true, "evidence": ["ev-01M7Z7MH38Z69WTS4A0TYSRX59", "ev-01M7Z7WRZ0KGDFCN78M92KY9SE"]},
+    {"name": "not_flapping", "ok": true, "evidence": ["ev-01M7Z7A55CG72QCFNZ4RWRQZT3"]},
+    {"name": "node_answers", "ok": true, "evidence": ["ev-01M7Z860F8ETZC2A9F7ADFNPGX"]}
+  ],
+  "expected_state": [
+    {"node": "compute-01", "mode": "closed", "note": "[HC] forced_failure", "since": 1795270447}
+  ],
+  "created_at": 1795271460,
+  "expires_at": 1795275060
+}

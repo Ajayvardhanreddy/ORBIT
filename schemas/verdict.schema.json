@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:orbit:schema:verdict:1",
+  "title": "ORBIT verdict",
+  "description": "The structured result of one investigation. See docs/DATA_CONTRACTS.md, section 3.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "investigation", "cell", "created_at", "evidence_until", "diagnoser", "subject",
+    "terminal_state", "sub_domain", "cause_code", "at_fault", "confidence",
+    "claims", "ruled_out", "not_checked", "open_hypotheses", "next_step", "dropped_claims", "produced_by"
+  ],
+  "properties": {
+    "schema": {"const": "orbit.verdict/1"},
+    "investigation": {"type": "string", "pattern": "^INV-[0-9]{4,12}$"},
+    "cell": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+    "created_at": {"type": "number", "minimum": 0},
+    "evidence_until": {"type": ["number", "null"], "minimum": 0},
+    "diagnoser": {"enum": ["reason_code", "rules", "rules+model"]},
+    "subject": {"$ref": "#/$defs/subject"},
+    "terminal_state": {"enum": ["pending", "failed", "node_out_of_service", "healthy"]},
+    "sub_domain": {
+      "enum": [
+        "node_health", "node_daemon", "network", "config", "memory_limit", "dependency",
+        "policy_limit", "capacity", "operator_hold", "ambiguous", "unattributed"
+      ]
+    },
+    "cause_code": {
+      "enum": [
+        "hc_drain_outlived_cause", "hc_drain_active", "hc_flapping", "operator_drain",
+        "daemon_stopped", "daemon_hung", "daemon_port_blocked",
+        "config_mismatch_node", "partition_limit_lowered", "request_exceeds_limit",
+        "oom_request_too_small", "dependency_upstream_failed", "waiting_on_upstream",
+        "waiting_for_resources", "array_task_limit",
+        null
+      ]
+    },
+    "at_fault": {"type": "array", "items": {"$ref": "#/$defs/subject"}},
+    "confidence": {"enum": ["high", "medium", null]},
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["n", "text", "evidence", "produced_by"],
+        "properties": {
+          "n": {"type": "integer", "minimum": 1},
+          "text": {"type": "string", "minLength": 1},
+          "evidence": {"$ref": "#/$defs/evidence_ids_nonempty"},
+          "produced_by": {"enum": ["rules", "model"]}
+        }
+      }
+    },
+    "ruled_out": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cause_code", "text", "evidence"],
+        "properties": {
+          "cause_code": {"type": "string"},
+          "text": {"type": "string", "minLength": 1},
+          "evidence": {"$ref": "#/$defs/evidence_ids_nonempty"}
+        }
+      }
+    },
+    "not_checked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "why"],
+        "properties": {"what": {"type": "string"}, "why": {"type": "string"}}
+      }
+    },
+    "open_hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "evidence", "would_settle"],
+        "properties": {
+          "text": {"type": "string", "minLength": 1},
+          "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence_id"}},
+          "would_settle": {"type": "string"}
+        }
+      }
+    },
+    "next_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["playbook", "handoff", "report_to_owner", "none"]},
+        "name": {"type": "string"},
+        "text": {"type": "string"}
+      }
+    },
+    "dropped_claims": {"type": "integer", "minimum": 0},
+    "produced_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rules", "model"],
+      "properties": {"rules": {"type": ["string", "null"]}, "model": {"type": ["string", "null"]}}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"sub_domain": {"enum": ["ambiguous", "unattributed"]}}, "required": ["sub_domain"]},
+      "then": {
+        "properties": {
+          "cause_code": {"const": null},
+          "confidence": {"const": null},
+          "next_step": {"properties": {"kind": {"enum": ["handoff", "none"]}}}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"next_step": {"properties": {"kind": {"const": "playbook"}}, "required": ["kind"]}}, "required": ["next_step"]},
+      "then": {"properties": {"next_step": {"required": ["kind", "name"]}}}
+    }
+  ],
+  "$defs": {
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "properties": {
+        "type": {"enum": ["node", "job", "partition", "config", "cell", "investigation", "plan"]},
+        "id": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "evidence_id": {"type": "string", "pattern": "^ev-[0-7][0-9A-HJKMNP-TV-Z]{25}$"},
+    "evidence_ids_nonempty": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence_id"}}
+  }
+}

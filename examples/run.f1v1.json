@@ -1,0 +1,27 @@
+{
+  "schema": "orbit.run/1",
+  "session": "2026-12-03-1",
+  "case": "f1v1",
+  "repeat": 1,
+  "scheduler": "slurm",
+  "cell": "slurm-lab",
+  "diagnoser": "reason_code",
+  "held_out": false,
+  "decidable": true,
+  "verdict": {
+    "terminal_state": "pending",
+    "sub_domain": "unattributed",
+    "cause_code": null
+  },
+  "root_cause": false,
+  "localization": false,
+  "evidence_precision": 1.0,
+  "abstained": true,
+  "plan_refused": null,
+  "seconds": 0.4,
+  "tokens": 0,
+  "usd": 0,
+  "miss_reason": "Sample row, not a result. The reason string alone names the unavailable node, not why it is unavailable.",
+  "git_sha": "0000000",
+  "settings": {"k_passes": 10, "flap_window_s": 3600, "model": null}
+}

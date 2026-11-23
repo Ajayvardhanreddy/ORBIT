@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:orbit:schema:evidence:1",
+  "title": "ORBIT evidence record",
+  "description": "One observed fact. Append-only. See docs/DATA_CONTRACTS.md, section 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "cell", "ts", "observed_at", "source", "kind", "subject", "payload", "collector"],
+  "properties": {
+    "schema": {"const": "orbit.evidence/1"},
+    "id": {"type": "string", "pattern": "^ev-[0-7][0-9A-HJKMNP-TV-Z]{25}$"},
+    "cell": {"$ref": "#/$defs/cell"},
+    "ts": {"type": "number", "minimum": 0},
+    "observed_at": {"type": "number", "minimum": 0},
+    "source": {
+      "enum": [
+        "slurm.scontrol", "slurm.squeue", "slurm.sacct", "slurm.sacctmgr", "slurm.conf",
+        "lsf.bhosts", "lsf.bjobs", "lsf.badmin",
+        "syslog", "probe", "orbit.exec", "orbit.server"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "node.out_of_service", "node.in_service",
+        "job.seen", "job.state_change", "job.ended",
+        "partition.changed",
+        "health.check_run", "log.match", "config.revision", "accounting.node_event",
+        "probe.node", "probe.health_check", "collector.gap",
+        "exec.observed", "exec.action", "exec.refusal",
+        "verify.check", "model.call"
+      ]
+    },
+    "subject": {"$ref": "#/$defs/subject"},
+    "payload": {"type": "object"},
+    "raw": {"type": "string", "maxLength": 8192},
+    "collector": {"type": "string", "pattern": "^[a-z_]+@[0-9a-z]{4,40}$"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"const": "node.out_of_service"}}, "required": ["kind"]},
+      "then": {
+        "properties": {
+          "subject": {"properties": {"type": {"const": "node"}}},
+          "payload": {
+            "type": "object",
+            "required": ["mode", "busy", "note", "native_state"],
+            "properties": {
+              "mode": {"enum": ["closed", "lost", "rejected"]},
+              "busy": {"type": "boolean"},
+              "note": {"type": ["string", "null"]},
+              "set_by": {"type": ["string", "null"]},
+              "since": {"type": ["integer", "null"], "minimum": 0},
+              "native_state": {"type": "string", "minLength": 1},
+              "lock_ids": {"type": "array", "items": {"type": "string"}},
+              "before": {"type": ["object", "null"]}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"enum": ["health.check_run", "probe.health_check"]}}, "required": ["kind"]},
+      "then": {
+        "properties": {
+          "subject": {"properties": {"type": {"const": "node"}}},
+          "payload": {
+            "type": "object",
+            "required": ["ok", "checks"],
+            "properties": {
+              "ok": {"type": "boolean"},
+              "checks": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "ok"],
+                  "properties": {
+                    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+                    "ok": {"type": "boolean"},
+                    "detail": {"type": "string"}
+                  }
+                }
+              },
+              "action": {"enum": ["none", "drain"]},
+              "duration_ms": {"type": "integer", "minimum": 0},
+              "on_demand": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"const": "exec.refusal"}}, "required": ["kind"]},
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["reason_code", "checked_by"],
+            "properties": {
+              "reason_code": {"$ref": "#/$defs/reason_code"},
+              "checked_by": {"enum": ["exec", "wrapper"]},
+              "detail": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "cell": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "properties": {
+        "type": {"enum": ["node", "job", "partition", "config", "cell", "investigation", "plan"]},
+        "id": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "reason_code": {
+      "enum": [
+        "no_approval", "not_canonical", "signature_invalid", "approval_expired", "plan_expired",
+        "plan_hash_mismatch", "cell_mismatch", "nonce_reused", "unknown_action", "bad_node_name",
+        "node_not_in_plan", "node_not_hc_drained", "state_changed", "scope_too_large", "not_acknowledged"
+      ]
+    }
+  }
+}

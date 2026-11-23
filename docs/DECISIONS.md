@@ -1,0 +1,207 @@
+# Decisions
+
+Each entry says what was decided, why, what else was considered, and what would reopen it.
+Add an entry when a design choice changes. Do not rewrite an old one: mark it superseded and
+add a new one.
+
+## D-01. Three processes, split by what each may do
+
+**Decision.** ORBIT is `orbit-agent` (reads, in the cell), `orbit-server` (decides, on its own
+host) and `orbit-exec` with a root-owned wrapper (acts, in the cell), plus a CLI.
+
+**Why.** A single tool on the controller would hold read access, model access and the power
+to change the scheduler in one process. Splitting along trust means a fault or a compromise
+in the largest and most exposed part, the server, cannot change the farm.
+
+**Considered.** One CLI on the controller (Revision 3). Simpler, and wrong for anything that
+runs as a service beside a scheduler.
+
+**Reopen if.** Never for the split itself. The process count inside one trust level may change.
+
+## D-02. The agent reads through the scheduler's own client commands
+
+**Decision.** Collectors run `scontrol`, `squeue`, `sacct` and their LSF counterparts with
+JSON output, as an unprivileged user on the admin host.
+
+**Why.** It works on any site that has the scheduler, needs no extra daemon, and uses exactly
+the permissions a normal user has. Logs, config diffs and node probes need a process near the
+scheduler anyway.
+
+**Considered.** slurmrestd with JWT. A good second transport, and listed for later. It needs
+its own daemon and token setup, and it does not cover logs or probes.
+
+**Reopen if.** A site forbids any process on the admin host.
+
+## D-03. SQLite, append-only, one writer
+
+**Decision.** One SQLite file on the server. The evidence table rejects updates and deletes
+through triggers. A window can be exported as JSON lines and replayed.
+
+**Why.** The lab writes a few records per second. One file is easy to back up, copy into a
+test and inspect. Append-only is enforced by the database, not by convention.
+
+**Considered.** Postgres from the start. More moving parts for no gain at this size.
+
+**Reopen if.** More than one server process must write, or a cell produces more than the
+file handles. The Store interface is kept small so Postgres can replace it.
+
+## D-04. An approval is an SSH signature, not a token
+
+**Decision.** The operator signs an approval document with their own SSH key in the
+namespace `orbit-approval`. The wrapper verifies it against a root-owned list of public keys.
+
+**Why.** A token issued by the server would make the server able to approve. With a
+signature, the secret that authorises a change never leaves the operator's machine, and the
+code that checks it runs as root on the admin host. Operators already have SSH keys, and
+`ssh-keygen -Y` needs no new dependency.
+
+**Considered.** Server-issued approval tokens bound to the plan hash (Revision 3). An
+approval service with its own key. Hardware-backed keys, which work with the same design
+through `sk-` key types.
+
+**Reopen if.** A site already has a signing service it must use.
+
+## D-05. One repository, with the Slurm lab copied in as `farm/`
+
+**Decision.** ORBIT lives in a new repository. The existing lab is copied into `farm/` and
+changed there. The original repository stays as it is.
+
+**Why.** The lab and the tool change together on Day 1, and one clone must rebuild
+everything. Keeping the original untouched preserves a working reference.
+
+**Considered.** Building inside the lab repository. A git submodule, which makes the Day 1
+rebuild awkward.
+
+## D-06. Plain HTTP with bearer tokens inside the lab network
+
+**Decision.** In the lab, agents and executors talk to the server over HTTP inside the VPC.
+The security group allows traffic only between its own members, and the server port is never
+public.
+
+**Why.** It is a lab shortcut that keeps Day 2 about evidence. It is stated wherever the
+transport is described.
+
+**What a real site needs.** TLS with client certificates between each cell and the server,
+and tokens from the site's secret store.
+
+**Why the shortcut is tolerable.** Reading evidence is the worst a network attacker gains.
+Changing the farm still needs a signature the network never carries in a reusable form: an
+approval names one plan, one node list, one nonce and expires in 15 minutes.
+
+## D-07. Docker Compose first, a Helm chart last, scheduler nodes stay machines
+
+**Decision.** The server runs under Docker Compose on one VM. A Helm chart and a k3s smoke
+test are the final, optional step. Slurm nodes stay VMs.
+
+**Why.** NVIDIA's public write-up of Recovery describes its Slurm integration as a controller
+installed with a Helm chart that reaches Slurm in-cluster or over SSH, so a chart shows a
+familiar deployment shape. It adds nothing to the evidence or the scorecard, so it comes
+after both. Running Slurm itself on Kubernetes (Slinky) is a different project.
+
+## D-08. A read-only, server-rendered console
+
+**Decision.** The console is Jinja templates and one stylesheet. It shows evidence, reports,
+plans and scorecard runs. It has no approve button. A static export gives a shareable copy.
+
+**Why.** The value of a UI here is letting someone follow a claim to its record. An approve
+button in a browser would move the approval secret into the least trustworthy place.
+
+**Considered.** A single-page app. More code and a build step, for a tool with eight pages.
+
+## D-09. Rules first, and the model never decides
+
+**Decision.** A deterministic verdict is stored before any model call. The model may add
+cited evidence, hypotheses and wording. Plain code decides what is kept.
+
+**Why.** A verdict that can lead to an action must be reproducible from recorded evidence.
+The published NVIDIA tools take the same position: rules produce the result, and where a
+model is used it extracts evidence under a deadline.
+
+**Reopen if.** The scorecard shows a class of case where rules cannot be written and the
+model is reliably right. Even then the acceptor stays.
+
+## D-10. Scoring is a script
+
+**Decision.** `score.py` compares structured verdicts with `truth.json`. No model judges.
+
+**Why.** A judged score is an opinion. A compared score can be recomputed by anyone from the
+committed run.
+
+## D-11. Few dependencies, and none where privilege is
+
+**Decision.** The agent, the executor, the CLI and the wrapper use the standard library
+only. The server uses FastAPI, uvicorn, Jinja2 and httpx.
+
+**Why.** Code that runs on a scheduler admin host should be readable in one sitting and
+should not pull packages from the internet. A test enforces the import rule.
+
+## D-12. Held-out cases
+
+**Decision.** Variant 3 of each family and traps t4 and t5 are not used while rules are
+written. They are scored once, in the full run.
+
+**Why.** The same person writes the faults and the rules. Held-out cases are the only check
+that a rule generalises past the example it was written for.
+
+## D-13. Observe by default, and the mode lives in the cell
+
+**Decision.** The executor starts in `observe`. Acting needs `mode = "approve"` and
+`acknowledge_scheduler_actions = true` in a root-owned file on the admin host. The server
+shows the mode. It cannot set it.
+
+**Why.** The site that owns the scheduler decides whether a tool may act on it, and the
+setting must be out of reach of the component most likely to be compromised.
+
+## D-14. One vocabulary across schedulers
+
+**Decision.** Node state is recorded as a `mode` of `closed`, `lost` or `rejected`, with the
+scheduler's own string kept beside it. Cause codes carry no scheduler name.
+
+**Why.** "The same fault gives the same verdict on both schedulers" is only testable if the
+verdict has no scheduler words in it.
+
+## D-15. Agents and executors connect outward
+
+**Decision.** The server never opens a connection into a cell. Agents push. Executors pull.
+
+**Why.** A farm's admin hosts usually sit behind a firewall that allows outbound connections
+to a known service and nothing inbound. It also means a server compromise gives no network
+foothold in the farm.
+
+## D-16. The wrapper checks everything again
+
+**Decision.** The wrapper verifies the signature, the cell, the time window, the nonce, the
+node names and the live `[HC]` state itself, although the executor has already done so.
+
+**Why.** The wrapper is the only code that runs as root. Root code must not rely on an
+unprivileged caller having been honest.
+
+## D-17. No canary job in v0.1
+
+**Decision.** Verification checks node state, an on-demand health check and, if one was
+waiting, the waiting job. It does not submit a job of its own.
+
+**Why.** Submitting a job is a write to the scheduler by ORBIT. It needs its own account,
+its own cleanup and its own entry in the command table. Not worth it for the first playbook.
+
+## D-18. Fault injection stays outside ORBIT
+
+**Decision.** The lab harness runs on the laptop, injects over SSH as an admin user, and
+talks to ORBIT only through the public API. ORBIT never reads a truth file.
+
+**Why.** A tool that can see its own answer key proves nothing.
+
+## D-19. The health check closes. ORBIT only reopens.
+
+**Decision.** Taking a node out of service stays with the site's health check. ORBIT's one
+forward action returns a node. Its only closing action is the inverse of its own resume.
+
+**Why.** Closing is already automated everywhere and is the safe direction. The unsolved
+part is the return, so that is where the first playbook goes.
+
+## D-20. Python, FastAPI and Jinja for the server
+
+**Decision.** One language across the agent, the server and the lab.
+
+**Why.** The scheduler's JSON, the rules and the scoring are all data handling, and one
+language keeps the rule tests and the product in the same process.

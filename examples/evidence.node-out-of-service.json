@@ -1,0 +1,21 @@
+{
+  "schema": "orbit.evidence/1",
+  "id": "ev-01M7Z7A5YCRCX73RRAZVPTJAX8",
+  "cell": "slurm-lab",
+  "ts": 1795270447.0,
+  "observed_at": 1795270449.1,
+  "source": "slurm.scontrol",
+  "kind": "node.out_of_service",
+  "subject": {"type": "node", "id": "compute-01"},
+  "payload": {
+    "mode": "closed",
+    "busy": false,
+    "note": "[HC] forced_failure",
+    "set_by": "root",
+    "since": 1795270447,
+    "native_state": "IDLE+DRAIN",
+    "before": {"native_state": "IDLE"}
+  },
+  "raw": "NodeName=compute-01 CPUTot=2 RealMemory=800 State=IDLE+DRAIN Partitions=eda Reason=[HC] forced_failure [root@2026-11-21T14:14:07]",
+  "collector": "recorder@sample"
+}

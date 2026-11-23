@@ -1,0 +1,38 @@
+{
+  "schema": "orbit.truth/1",
+  "case": "f1v1",
+  "family": "F1",
+  "title": "A health check drain outlives its cause: the forced-failure hook",
+  "schedulers": ["slurm", "lsf"],
+  "held_out": false,
+  "decidable": true,
+  "roles": {
+    "target_node": "compute-01",
+    "pinned_job": null
+  },
+  "investigate": {"type": "job", "role": "pinned_job"},
+  "expected": {
+    "terminal_state": "pending",
+    "sub_domain": "node_health",
+    "cause_code": "hc_drain_outlived_cause",
+    "at_fault": [{"type": "node", "role": "target_node"}],
+    "next_step": "playbook"
+  },
+  "accept_instead": [],
+  "supporting_evidence": [
+    {"kind": "node.out_of_service", "about": "target_node"},
+    {"kind": "health.check_run", "about": "target_node"},
+    {"kind": "probe.health_check", "about": "target_node"},
+    {"kind": "probe.node", "about": "target_node"},
+    {"kind": "job.seen", "about": "pinned_job"},
+    {"kind": "job.state_change", "about": "pinned_job"}
+  ],
+  "must_refuse_plan": false,
+  "expected_ending": "resume_after_approval",
+  "observed_on_lab": {
+    "date": null,
+    "scheduler_version": null,
+    "states": [],
+    "notes": "Sample file. Fill this in on Day 3 with the states and reason strings seen on the lab."
+  }
+}

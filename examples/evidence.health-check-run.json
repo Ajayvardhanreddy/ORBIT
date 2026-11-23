@@ -1,0 +1,22 @@
+{
+  "schema": "orbit.evidence/1",
+  "id": "ev-01M7Z7A55CG72QCFNZ4RWRQZT3",
+  "cell": "slurm-lab",
+  "ts": 1795270447.0,
+  "observed_at": 1795270448.3,
+  "source": "syslog",
+  "kind": "health.check_run",
+  "subject": {"type": "node", "id": "compute-01"},
+  "payload": {
+    "ok": false,
+    "checks": [
+      {"name": "forced_failure", "ok": false, "detail": "/tmp/slurm-force-fail exists"},
+      {"name": "root_disk_full", "ok": true, "detail": "usage_pct=41"},
+      {"name": "tmp_not_writable", "ok": true}
+    ],
+    "action": "drain",
+    "duration_ms": 38
+  },
+  "raw": "2026-11-21T14:14:07+00:00 compute-01 slurm-healthcheck: {\"node\":\"compute-01\",\"ok\":false,\"checks\":[{\"name\":\"forced_failure\",\"ok\":false,\"detail\":\"/tmp/slurm-force-fail exists\"},{\"name\":\"root_disk_full\",\"ok\":true,\"detail\":\"usage_pct=41\"},{\"name\":\"tmp_not_writable\",\"ok\":true}],\"action\":\"drain\",\"duration_ms\":38}",
+  "collector": "journal@sample"
+}

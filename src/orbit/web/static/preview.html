@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBIT console: component preview</title>
+<link rel="stylesheet" href="orbit.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#main" aria-label="ORBIT">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-28 12 12)" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="12" r="3.1" fill="currentColor"/><circle cx="20.8" cy="7.3" r="1.9" fill="#8be2eb"/></svg>
+      ORBIT
+    </a>
+    <nav class="nav" aria-label="Console">
+      <a href="#cells" aria-current="page">Overview</a>
+      <a href="#investigation">Investigations</a>
+      <a href="#plan">Plans</a>
+      <a href="#scorecard">Scorecard</a>
+      <a href="#states">About and limits</a>
+    </nav>
+    <span class="top-meta">read-only</span>
+  </div>
+</header>
+
+<main id="main" class="wrap page">
+
+  <div class="banner">
+    <b>Sample data.</b>
+    <span>This page shows the console's components with made-up values. Nothing here is a lab result. The console is built on Day 8.</span>
+  </div>
+
+  <div class="page-head">
+    <h1>Component preview</h1>
+    <p>Every page of the console is assembled from the pieces below. A template uses these classes and adds no colour, font or spacing of its own.</p>
+  </div>
+
+  <section class="section" id="cells" aria-labelledby="h-cells">
+    <div class="section-head">
+      <h2 id="h-cells">Cells</h2>
+      <span class="note">A table is the default container for anything with rows.</span>
+    </div>
+    <div class="tblw">
+      <table class="tbl">
+        <thead>
+          <tr><th>Cell</th><th>Scheduler</th><th>Agent</th><th>Executor mode</th><th class="num">Nodes in service</th><th class="num">Out of service</th><th>Newest evidence</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="strong">slurm-lab</td><td>Slurm 23.11</td>
+            <td><span class="pill ok"><i></i>heartbeat 4 s ago</span></td>
+            <td><span class="pill wait"><i></i>approve, acknowledged</span></td>
+            <td class="num">3</td><td class="num"><a href="#investigation">1</a></td>
+            <td class="t">14:29:58Z</td>
+          </tr>
+          <tr>
+            <td class="strong">lsf-lab</td><td>LSF 10.1</td>
+            <td><span class="pill bad"><i></i>no heartbeat for 11 min</span></td>
+            <td><span class="pill hold"><i></i>observe</span></td>
+            <td class="num">2</td><td class="num">0</td>
+            <td class="t">14:18:41Z</td>
+          </tr>
+          <tr>
+            <td class="strong">eda-east</td><td>LSF 10.1</td>
+            <td><span class="pill none"><i></i>never connected</span></td>
+            <td><span class="pill none"><i></i>unknown</span></td>
+            <td class="num">0</td><td class="num">0</td>
+            <td class="t">none</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="investigation" aria-labelledby="h-inv">
+    <div class="section-head">
+      <h2 id="h-inv">One investigation</h2>
+      <span class="note">The report sits on paper. Every finding ends with the records it rests on.</span>
+    </div>
+    <div class="cols">
+      <article class="sheet">
+        <div class="doc">
+          <dl class="doc-meta">
+            <div><dt>Investigation</dt><dd class="mono">INV-0042</dd></div>
+            <div><dt>Cell</dt><dd>slurm-lab</dd></div>
+            <div><dt>Asked</dt><dd class="mono">2026-11-21 14:30:00Z</dd></div>
+            <div><dt>Diagnoser</dt><dd>rules</dd></div>
+          </dl>
+          <h3 class="doc-title">Job 1234 is waiting for a node whose fault has cleared</h3>
+          <p class="doc-summary">compute-01 was closed by the health check at 14:14:07Z. The failing check has passed ten times in a row since 14:19:47Z. The node is still closed, so the job cannot start.</p>
+
+          <h4>Findings <small>each one cites stored evidence</small></h4>
+          <ol class="claims">
+            <li><span>Job 1234 requires compute-01 and has been pending since 14:15:02Z with reason <code>ReqNodeNotAvail</code>.<a class="ev" href="#ev">ev-01M7Z7BVN4</a></span></li>
+            <li><span>compute-01 has been out of service since 14:14:07Z. It was closed by root with the note <code>[HC] forced_failure</code>.<a class="ev" href="#ev">ev-01M7Z7A5YC</a></span></li>
+            <li><span>The check <code>forced_failure</code> failed at 14:14:07Z, in one episode.<a class="ev" href="#ev">ev-01M7Z7A55C</a></span></li>
+            <li><span>The check first passed again at 14:19:47Z and has passed 10 times in a row since.<a class="ev" href="#ev">ev-01M7Z7MH38</a><a class="ev" href="#ev">ev-01M7Z7WRZ0</a></span></li>
+          </ol>
+
+          <div class="two">
+            <div>
+              <h4>Ruled out</h4>
+              <ul class="plain">
+                <li><b>Daemon stopped.</b> slurmd is active, listens and answers the admin host.<a class="ev" href="#ev">ev-01M7Z860F8</a></li>
+                <li><b>Operator drain.</b> The note starts with <code>[HC]</code> and matches a recorded failing check.<a class="ev" href="#ev">ev-01M7Z7A5YC</a></li>
+              </ul>
+            </div>
+            <div>
+              <h4>Not checked</h4>
+              <ul class="plain">
+                <li>Nothing. No collector reported a gap in this window.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h4>Explanation <small>written by a model, from the findings above</small></h4>
+          <div class="by-model">
+            <b>Model text. It cannot change the verdict.</b>
+            The node looks healthy again but nothing returns it to service by itself, because reopening a node is left to a person on this farm.
+          </div>
+
+          <dl class="conf">
+            <dt>Verdict</dt>
+            <dd><div class="vd"><code>pending</code><code>node_health</code><code>hc_drain_outlived_cause</code></div></dd>
+            <dt>At fault</dt><dd>node compute-01</dd>
+            <dt>Confidence</dt><dd><span class="pill ok"><i></i>high</span> every required and supporting kind of evidence is cited</dd>
+            <dt>Next step</dt><dd>Playbook <code>resume_after_health_recovery</code>. It needs a signed approval.</dd>
+          </dl>
+          <p class="doc-foot">Rules at commit sample. Newest evidence 1.5 s old when asked. 0 claims dropped by the validator.</p>
+        </div>
+      </article>
+
+      <div class="section">
+        <ol class="tl" aria-label="Timeline of compute-01">
+          <li><time datetime="2026-11-21T14:14:07Z">14:14:07Z</time><span class="mark bad"></span><span class="what">Health check failed<small>forced_failure <a href="#ev">ev-01M7Z7A55C</a></small></span></li>
+          <li><time datetime="2026-11-21T14:14:07Z">14:14:07Z</time><span class="mark bad"></span><span class="what">Node out of service, closed<small>[HC] forced_failure, set by root <a href="#ev">ev-01M7Z7A5YC</a></small></span></li>
+          <li><time datetime="2026-11-21T14:15:02Z">14:15:02Z</time><span class="mark wait"></span><span class="what">Job 1234 pending<small>ReqNodeNotAvail <a href="#ev">ev-01M7Z7BVN4</a></small></span></li>
+          <li><time datetime="2026-11-21T14:19:47Z">14:19:47Z</time><span class="mark ok"></span><span class="what">Health check passed<small>first pass since the failure <a href="#ev">ev-01M7Z7MH38</a></small></span></li>
+          <li><time datetime="2026-11-21T14:24:17Z">14:24:17Z</time><span class="mark ok"></span><span class="what">Health check passed<small>tenth pass in a row <a href="#ev">ev-01M7Z7WRZ0</a></small></span></li>
+          <li><time datetime="2026-11-21T14:29:21Z">14:29:21Z</time><span class="mark"></span><span class="what">Node probe<small>daemon active, port listening <a href="#ev">ev-01M7Z860F8</a></small></span></li>
+        </ol>
+        <p class="cmd-note">The timeline list. A diamond is a fault, a ring is a wait, a filled circle is healthy, grey is an observation.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="plan" aria-labelledby="h-plan">
+    <div class="section-head">
+      <h2 id="h-plan">One plan</h2>
+      <span class="note">The console shows a plan. Approving it happens on the operator's machine.</span>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <ol class="steps" aria-label="Plan state">
+          <li class="done">frozen</li>
+          <li class="now">awaiting approval</li>
+          <li>approved</li>
+          <li>applied</li>
+          <li>verified</li>
+        </ol>
+        <dl class="kv">
+          <dt>Plan</dt><dd class="mono">PLAN-0118</dd>
+          <dt>Playbook</dt><dd>resume_after_health_recovery, version 1</dd>
+          <dt>Action</dt><dd class="mono">slurm-resume compute-01</dd>
+          <dt>Inverse</dt><dd class="mono">slurm-redrain compute-01</dd>
+          <dt>Scope</dt><dd>1 of 2 nodes in partition eda</dd>
+          <dt>SHA-256</dt><dd class="mono">a7be1863c8636718db3eb1fa7952eba5e7d5e06c7cf55d5bffc819c5edfd727a</dd>
+          <dt>Expires</dt><dd class="mono">2026-11-21 15:31:00Z</dd>
+        </dl>
+        <h3>To approve this exact plan</h3>
+        <div class="cmd"><code>orbit approve PLAN-0118</code><button type="button" data-copy="orbit approve PLAN-0118">Copy</button></div>
+        <p class="cmd-note">The command shows the plan and its hash again, then signs with your SSH key. This page cannot approve anything.</p>
+      </div>
+
+      <div class="panel">
+        <h3>A plan that was refused</h3>
+        <ol class="steps" aria-label="Plan state">
+          <li class="done">frozen</li>
+          <li class="done">approved</li>
+          <li class="stopped">refused</li>
+        </ol>
+        <dl class="kv">
+          <dt>Reason</dt><dd class="mono">state_changed</dd>
+          <dt>Checked by</dt><dd>executor</dd>
+          <dt>Detail</dt><dd>compute-01 was closed again at 14:33:12Z with a new note. The plan expected the note from 14:14:07Z.</dd>
+        </dl>
+        <p class="cmd-note">A refusal is a recorded outcome, shown as plainly as a success.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="ev" aria-labelledby="h-ev">
+    <div class="section-head">
+      <h2 id="h-ev">One evidence record</h2>
+      <span class="note">Normalised fields, then the raw text they were read from.</span>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <dl class="kv">
+          <dt>Id</dt><dd class="mono">ev-01M7Z7A5YCRCX73RRAZVPTJAX8</dd>
+          <dt>Kind</dt><dd class="mono">node.out_of_service</dd>
+          <dt>Subject</dt><dd>node compute-01</dd>
+          <dt>Happened</dt><dd class="mono">2026-11-21 14:14:07Z</dd>
+          <dt>Observed</dt><dd class="mono">2026-11-21 14:14:09Z</dd>
+          <dt>Mode</dt><dd><span class="pill bad"><i></i>closed</span></dd>
+          <dt>Note</dt><dd class="mono">[HC] forced_failure</dd>
+          <dt>Collector</dt><dd class="mono">recorder@sample</dd>
+        </dl>
+      </div>
+      <div class="section">
+        <pre class="raw">NodeName=compute-01 CPUTot=2 RealMemory=800 State=IDLE+DRAIN Partitions=eda Reason=[HC] forced_failure [root@2026-11-21T14:14:07]</pre>
+        <p class="cmd-note">Raw scheduler and log text is shown in a block like this and is never rendered as HTML.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="scorecard" aria-labelledby="h-score">
+    <div class="section-head">
+      <h2 id="h-score">Scorecard</h2>
+      <span class="note">An empty state says what is missing and what would fill it.</span>
+    </div>
+    <div class="empty">
+      <h3>No run has been committed yet</h3>
+      <p>The scorecard shows results only from a session under <code>lab/scorecard/runs/</code>. The first full run happens on Day 7 of the build plan.</p>
+      <div class="cmd"><code>python lab/scorecard/run.py --session-kind dev</code><button type="button" data-copy="python lab/scorecard/run.py --session-kind dev">Copy</button></div>
+    </div>
+  </section>
+
+  <section class="section" id="states" aria-labelledby="h-states">
+    <div class="section-head">
+      <h2 id="h-states">States</h2>
+      <span class="note">Never colour alone: a shape, then a word.</span>
+    </div>
+    <div class="tblw">
+      <table class="tbl">
+        <thead><tr><th>Pill</th><th>Shape</th><th>Use it for</th></tr></thead>
+        <tbody>
+          <tr><td><span class="pill ok"><i></i>in service</span></td><td>Filled circle</td><td>Healthy, passed, verified</td></tr>
+          <tr><td><span class="pill wait"><i></i>pending</span></td><td>Ring</td><td>Waiting, awaiting approval, approve mode</td></tr>
+          <tr><td><span class="pill hold"><i></i>operator hold</span></td><td>Square</td><td>A person's decision, observe mode</td></tr>
+          <tr><td><span class="pill bad"><i></i>out of service</span></td><td>Diamond</td><td>A fault, a refusal, a failed check</td></tr>
+          <tr><td><span class="pill none"><i></i>no data</span></td><td>Dashed ring</td><td>Nothing recorded, a collector gap</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>ORBIT console, component preview with sample data</span>
+    <span>Tested on a four-node lab. Nothing here describes behaviour at scale.</span>
+  </div>
+</footer>
+
+<script>
+// Optional: copy buttons. The page works without this.
+document.querySelectorAll("[data-copy]").forEach(function (button) {
+  button.addEventListener("click", function () {
+    if (!navigator.clipboard) { return; }
+    navigator.clipboard.writeText(button.dataset.copy).then(function () {
+      var before = button.textContent;
+      button.textContent = "Copied";
+      setTimeout(function () { button.textContent = before; }, 1200);
+    });
+  });
+});
+</script>
+</body>
+</html>

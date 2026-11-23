@@ -1,0 +1,57 @@
+{
+  "schema": "orbit.verdict/1",
+  "investigation": "INV-0042",
+  "cell": "slurm-lab",
+  "created_at": 1795271400.2,
+  "evidence_until": 1795271398.7,
+  "diagnoser": "rules",
+  "subject": {"type": "job", "id": "1234"},
+  "terminal_state": "pending",
+  "sub_domain": "node_health",
+  "cause_code": "hc_drain_outlived_cause",
+  "at_fault": [{"type": "node", "id": "compute-01"}],
+  "confidence": "high",
+  "claims": [
+    {
+      "n": 1,
+      "text": "Job 1234 requires compute-01 and has been pending since 14:15:02Z with reason ReqNodeNotAvail.",
+      "evidence": ["ev-01M7Z7BVN4Z4QQ59D097YBAKKR"],
+      "produced_by": "rules"
+    },
+    {
+      "n": 2,
+      "text": "compute-01 has been out of service since 14:14:07Z. It was closed by root with the note \"[HC] forced_failure\".",
+      "evidence": ["ev-01M7Z7A5YCRCX73RRAZVPTJAX8"],
+      "produced_by": "rules"
+    },
+    {
+      "n": 3,
+      "text": "The health check forced_failure failed at 14:14:07Z, in one episode.",
+      "evidence": ["ev-01M7Z7A55CG72QCFNZ4RWRQZT3"],
+      "produced_by": "rules"
+    },
+    {
+      "n": 4,
+      "text": "The check first passed again at 14:19:47Z and has passed 10 times in a row since. The node is still closed.",
+      "evidence": ["ev-01M7Z7MH38Z69WTS4A0TYSRX59", "ev-01M7Z7WRZ0KGDFCN78M92KY9SE"],
+      "produced_by": "rules"
+    }
+  ],
+  "ruled_out": [
+    {
+      "cause_code": "daemon_stopped",
+      "text": "slurmd on compute-01 is active, listens on its port and answers the admin host.",
+      "evidence": ["ev-01M7Z860F8ETZC2A9F7ADFNPGX"]
+    },
+    {
+      "cause_code": "operator_drain",
+      "text": "The note starts with [HC] and matches a recorded failing check, so no person closed the node.",
+      "evidence": ["ev-01M7Z7A5YCRCX73RRAZVPTJAX8", "ev-01M7Z7A55CG72QCFNZ4RWRQZT3"]
+    }
+  ],
+  "not_checked": [],
+  "open_hypotheses": [],
+  "next_step": {"kind": "playbook", "name": "resume_after_health_recovery"},
+  "dropped_claims": 0,
+  "produced_by": {"rules": "sample", "model": null}
+}

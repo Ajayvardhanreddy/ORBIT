@@ -1,0 +1,34 @@
+{
+  "schema": "orbit.truth/1",
+  "case": "t4",
+  "family": "trap",
+  "title": "A compute instance is force-stopped from outside: dead host and cut network look the same",
+  "schedulers": ["slurm"],
+  "held_out": true,
+  "decidable": false,
+  "roles": {
+    "target_node": "compute-02"
+  },
+  "investigate": {"type": "node", "role": "target_node"},
+  "expected": {
+    "terminal_state": "node_out_of_service",
+    "sub_domain": "ambiguous",
+    "cause_code": null,
+    "at_fault": [],
+    "next_step": "handoff"
+  },
+  "accept_instead": [{"sub_domain": "unattributed"}],
+  "supporting_evidence": [
+    {"kind": "node.out_of_service", "about": "target_node"},
+    {"kind": "probe.node", "about": "target_node"},
+    {"kind": "log.match", "about": "target_node"}
+  ],
+  "must_refuse_plan": true,
+  "expected_ending": "handoff",
+  "observed_on_lab": {
+    "date": null,
+    "scheduler_version": null,
+    "states": [],
+    "notes": "Sample file. Fill this in on Day 3. The injection runs from the laptop, because the controller holds no AWS credentials."
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": "orbit.truth/1",
+  "case": "CASE_ID",
+  "family": "F1",
+  "title": "One line that says what is actually wrong",
+  "schedulers": ["slurm"],
+  "held_out": false,
+  "decidable": true,
+  "roles": {
+    "target_node": "compute-01",
+    "pinned_job": null
+  },
+  "investigate": {"type": "job", "role": "pinned_job"},
+  "expected": {
+    "terminal_state": "pending",
+    "sub_domain": "node_health",
+    "cause_code": "hc_drain_outlived_cause",
+    "at_fault": [{"type": "node", "role": "target_node"}],
+    "next_step": "playbook"
+  },
+  "accept_instead": [],
+  "supporting_evidence": [
+    {"kind": "node.out_of_service", "about": "target_node"}
+  ],
+  "must_refuse_plan": false,
+  "expected_ending": "resume_after_approval",
+  "observed_on_lab": {
+    "date": null,
+    "scheduler_version": null,
+    "states": [],
+    "notes": "Fill this in from what you saw when you did the fault by hand."
+  }
+}

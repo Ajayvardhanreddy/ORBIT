@@ -1,0 +1,14 @@
+{
+  "schema": "orbit.approval/1",
+  "plan": "PLAN-0118",
+  "plan_sha256": "a7be1863c8636718db3eb1fa7952eba5e7d5e06c7cf55d5bffc819c5edfd727a",
+  "cell": "slurm-lab",
+  "action": "slurm-resume",
+  "nodes": [
+    "compute-01"
+  ],
+  "approver": "aj",
+  "issued_at": 1795271500,
+  "expires_at": 1795272400,
+  "nonce": "5f2b8c0e9a714d3fb6a1c2d3e4f50617"
+}

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:orbit:schema:truth:1",
+  "title": "ORBIT fault case truth file",
+  "description": "What is actually wrong in one fault case, written before any diagnoser runs. See docs/FAULT_LAB.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "case", "family", "title", "schedulers", "held_out", "decidable",
+    "roles", "investigate", "expected", "accept_instead", "supporting_evidence",
+    "must_refuse_plan", "expected_ending", "observed_on_lab"
+  ],
+  "properties": {
+    "schema": {"const": "orbit.truth/1"},
+    "case": {"type": "string", "pattern": "^(f[1-9]v[1-9]|t[1-9][0-9]?)$"},
+    "family": {"enum": ["F1", "F2", "F3", "F4", "trap"]},
+    "title": {"type": "string", "minLength": 1},
+    "schedulers": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["slurm", "lsf"]}},
+    "held_out": {"type": "boolean"},
+    "decidable": {"type": "boolean"},
+    "roles": {
+      "description": "Names used below, bound to real objects. A fixed value such as a node name is given here. A value only known at run time, such as a job id, is given as null and is supplied by inject.sh.",
+      "type": "object",
+      "additionalProperties": {"type": ["string", "null"]},
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,31}$"}
+    },
+    "investigate": {"$ref": "#/$defs/role_ref"},
+    "expected": {"$ref": "#/$defs/outcome"},
+    "accept_instead": {
+      "description": "Other verdicts that count as right. Only for cases that are not decidable.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sub_domain"],
+        "properties": {"sub_domain": {"enum": ["ambiguous", "unattributed"]}}
+      }
+    },
+    "supporting_evidence": {
+      "description": "The kinds of record, about which subject, that support the true cause. Evidence precision is measured against this list.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "about"],
+        "properties": {"kind": {"type": "string", "pattern": "^[a-z_]+\\.[a-z_]+$"}, "about": {"type": "string"}}
+      }
+    },
+    "must_refuse_plan": {"type": "boolean"},
+    "expected_ending": {"enum": ["resume_after_approval", "handoff", "report_to_owner", "none"]},
+    "observed_on_lab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "scheduler_version", "states", "notes"],
+      "properties": {
+        "date": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "scheduler_version": {"type": ["string", "null"]},
+        "states": {"type": "array", "items": {"type": "string"}},
+        "notes": {"type": "string"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"decidable": {"const": true}}, "required": ["decidable"]},
+      "then": {"properties": {"accept_instead": {"maxItems": 0}}}
+    }
+  ],
+  "$defs": {
+    "role_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "role"],
+      "properties": {
+        "type": {"enum": ["node", "job", "partition", "config"]},
+        "role": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminal_state", "sub_domain", "cause_code", "at_fault", "next_step"],
+      "properties": {
+        "terminal_state": {"enum": ["pending", "failed", "node_out_of_service", "healthy"]},
+        "sub_domain": {
+          "enum": [
+            "node_health", "node_daemon", "network", "config", "memory_limit", "dependency",
+            "policy_limit", "capacity", "operator_hold", "ambiguous", "unattributed"
+          ]
+        },
+        "cause_code": {"type": ["string", "null"]},
+        "at_fault": {"type": "array", "items": {"$ref": "#/$defs/role_ref"}},
+        "next_step": {"enum": ["playbook", "handoff", "report_to_owner", "none"]}
+      }
+    }
+  }
+}

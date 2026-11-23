@@ -1,0 +1,70 @@
+# git does not strip trailing comments. Keep every comment on its own line.
+
+# ===== Python =====
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# ===== Terraform =====
+.terraform/
+.terraform.tfstate.lock.info
+# State holds generated secrets, account ids and addresses. Never commit it.
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+# Real variable values. The .example files stay tracked.
+terraform.tfvars
+!terraform.tfvars.example
+# .terraform.lock.hcl is tracked on purpose. It pins the providers.
+
+# ===== Secrets =====
+*.pem
+*.key
+munge.key
+*.token
+.env
+.env.*
+!.env.example
+orbit.env
+!orbit.env.example
+tokens.toml
+
+# ===== ORBIT working files =====
+# Reports saved by `orbit why`, the static console export, local databases.
+/reports/
+/site/
+*.db
+*.sqlite
+*.db-wal
+*.db-shm
+
+# ===== Logs and job output =====
+*.log
+*-*.out
+# Run logs are part of a run artifact and are kept.
+!lab/scorecard/runs/**/runner.log
+
+# ===== Tools =====
+node_modules/
+.DS_Store
+.vscode/
+.idea/
+
+# ===== Personal Claude Code files, always local =====
+.claude/settings.local.json
+CLAUDE.local.md
+
+# ===== Local by default: the AI assistant setup and the handoff note =====
+# The original lab repository keeps these out of version control, so this one starts the
+# same way. To publish them, delete the three lines below. START_HERE.md says what to weigh.
+CLAUDE.md
+.claude/
+START_HERE.md
