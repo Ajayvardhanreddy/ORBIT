@@ -70,7 +70,9 @@ wait_node_state() {
 }
 
 # cluster_is_clean: the preflight. Every node idle and in service, no jobs, no hook files,
-# no extra firewall rules, the scheduler config equal to the committed one. Written on Day 3.
+# no extra firewall rules, the scheduler config equal to the committed one, and no failing
+# episode of the case's target check on the bound node inside the flap window
+# (docs/FAULT_LAB.md section 5.2). Written on Day 3.
 cluster_is_clean() {
   die "cluster_is_clean is not built yet. It arrives on Day 3 of docs/BUILD_PLAN.md."
 }

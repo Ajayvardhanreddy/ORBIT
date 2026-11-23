@@ -127,6 +127,14 @@ BROKEN = [
         "a decidable case that accepts an abstention",
     ),
     ("run.f1v1.json", lambda doc: doc.update(evidence_precision=1.2), "a precision above 1"),
+    (
+        "truth.f1v1.json",
+        lambda doc: doc["role_pools"].update(target_node=["compute-01; reboot"]),
+        "a node pool with a malformed node name",
+    ),
+    ("truth.f1v1.json", lambda doc: doc["role_pools"].update(target_node=[]), "an empty node pool"),
+    ("run.f1v1.json", lambda doc: doc.update(order=0), "a run with no position in its session"),
+    ("run.f1v1.json", lambda doc: doc["bindings"].update(target_node=None), "a binding with no value"),
 ]
 
 
@@ -135,6 +143,28 @@ def test_schemas_refuse(name, change, why):
     doc = copy.deepcopy(load(ROOT / "examples" / name))
     change(doc)
     assert list(validator(name.split(".")[0]).iter_errors(doc)), f"the schema accepted {why}"
+
+
+TRUTH_FILES = sorted(
+    [*(ROOT / "examples").glob("truth.*.json"), *(ROOT / "lab" / "faults").glob("*/truth.json")]
+)
+
+
+@pytest.mark.parametrize("path", TRUTH_FILES, ids=lambda path: str(path.relative_to(ROOT)))
+def test_a_pooled_role_is_bound_only_at_run_time(path):
+    """A role chosen from a pool must be null in roles, or the runner could not rotate it."""
+    truth = load(path)
+    for role in truth.get("role_pools", {}):
+        assert role in truth["roles"], f"{role} has a pool but is not a role"
+        assert truth["roles"][role] is None, f"{role} has a pool, so its fixed value must be null"
+
+
+@pytest.mark.parametrize("path", TRUTH_FILES, ids=lambda path: str(path.relative_to(ROOT)))
+def test_a_health_check_case_names_the_check_it_fails(path):
+    """Preflight needs the check to keep two episodes of it on one node out of one flap window."""
+    truth = load(path)
+    if truth["family"] == "F1":
+        assert truth.get("target_check"), "an F1 case must name its target_check"
 
 
 def doc_blocks():

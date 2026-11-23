@@ -7,9 +7,14 @@
   "held_out": false,
   "decidable": true,
   "roles": {
-    "target_node": "compute-01",
+    "target_node": null,
+    "target_partition": null,
     "pinned_job": null
   },
+  "role_pools": {
+    "target_node": ["compute-01", "compute-02", "compute-03", "compute-04"]
+  },
+  "target_check": "forced_failure",
   "investigate": {"type": "job", "role": "pinned_job"},
   "expected": {
     "terminal_state": "pending",

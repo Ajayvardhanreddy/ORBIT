@@ -222,6 +222,9 @@ stored documents, and there are none yet.
 
 Changes made under this entry, one line each, newest last:
 
+- 2026-11-23: `orbit.truth/1` gains the optional `role_pools` and `target_check`, and
+  `orbit.run/1` gains the required `order` and `bindings` (D-23).
+
 ## D-22. No secret at boot travels through user data, a command line or Terraform state
 
 **Decision.** No secret is placed in EC2 user data, on a command line, in Terraform state or
@@ -256,3 +259,29 @@ so `update-ssh-ip.sh` matters on rebuild days.
 
 **Reopen if.** An instance role is ever added. IMDS then serves credentials, and blocking it
 for non-root users becomes necessary as well.
+
+## D-23. The runner keeps repeats out of one flap window, and the rules stay as they are
+
+**Decision.** The flap window stays at 60 minutes, and no diagnoser has any history hidden
+from it. A truth file may bind a node at run time from a declared pool. F1 cases rotate over
+the four compute nodes. The runner never reuses the same check on the same node inside the
+window: it picks a clear node, or waits. Preflight fails a run whose bound node has a failing
+episode of the target check inside the window. Each run records its bindings, its position
+in the session and the window.
+
+**Why.** Five back-to-back repeats of f1v1 on `compute-01` would put earlier episodes inside
+the window of later runs. The rules would then answer `hc_flapping` and the playbook would
+refuse. That answer is right: a node that failed, came back and failed again within an hour
+is flapping. So the lab was wrong, not the rule.
+
+**Considered.**
+
+- Scoping the window to the time since the node last returned to service. That hides real
+  history, and a real farm would not do it.
+- Spacing repeats on one node by more than an hour. That gives the same protection and leaves
+  the lab idle between repeats.
+- Letting preflight fail and stop the session. The runner choosing a clear node gives the
+  same safety, and a full session can still finish.
+
+**Reopen if.** The lab gets fewer than two compute nodes in a partition, or a case has to
+run on one fixed node.

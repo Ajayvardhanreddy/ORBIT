@@ -287,8 +287,9 @@ Acceptance:
   preflight.
 - Build the twelve fault cases and five traps. Smoke-test the injection of the held-out
   cases, and run no diagnoser on them.
-- `lab/scorecard/run.py --case <id>` runs preflight, inject, wait, clear, export, cleanup and
-  writes the run directory.
+- `lab/scorecard/run.py --case <id>` binds pooled roles, runs preflight, inject, wait, clear,
+  export, cleanup and writes the run directory. It never reuses a check on a node inside the
+  flap window (`FAULT_LAB.md` section 5.2).
 
 Acceptance:
 

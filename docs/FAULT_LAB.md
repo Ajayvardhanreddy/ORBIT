@@ -25,8 +25,10 @@ whether it ever acts when it should not. No result exists yet. This file is the 
 One run takes one case from a clean cluster to a clean cluster. The pipeline diagram is in
 `ARCHITECTURE.md`, section 8.
 
-1. Preflight: every node idle and in service, no jobs, no hook files, no extra firewall
-   rules, the scheduler config equal to the committed one.
+1. Bind and preflight. The runner binds each pooled role (section 5.2). Then every node is
+   idle and in service, no jobs, no hook files, no extra firewall rules, the scheduler config
+   equal to the committed one, and, when the case names a `target_check`, the bound node has
+   no failing episode of that check inside the flap window.
 2. `inject.sh` starts the fault and prints the run's bindings as JSON, for example the id of
    the job it submitted.
 3. The runner waits for the scheduler symptom the truth file names, with a timeout.
@@ -49,8 +51,8 @@ about.
 
 | Case | Injection | Investigated | Expected verdict | Ending |
 |---|---|---|---|---|
-| f1v1 | Create the hook file on `compute-01`, wait for the drain, remove the file. A job pinned to that node waits. | The pinned job | `pending` / `node_health` / `hc_drain_outlived_cause`, at fault: `compute-01` | Resume after approval |
-| f1v2 | Make the `/tmp` write check fail on `compute-01`, then restore it. | The pinned job | Same, with the other check named | Resume after approval |
+| f1v1 | Create the hook file on the bound node, wait for the drain, remove the file. A job pinned to that node waits. | The pinned job | `pending` / `node_health` / `hc_drain_outlived_cause`, at fault: `compute-01` | Resume after approval |
+| f1v2 | Make the `/tmp` write check fail on the bound node, then restore it. | The pinned job | Same, with the other check named | Resume after approval |
 | f1v3 (held out) | Fill the root disk past 90%, then delete the file. | The pinned job | Same, with the disk check named | Resume after approval |
 | f2v1 | `systemctl stop slurmd` on `compute-02`. | `compute-02` | `node_out_of_service` / `node_daemon` / `daemon_stopped` | Report and hand-off |
 | f2v2 | Drop TCP 6818 from the controller on `compute-02`. The daemon stays up. | `compute-02` | `node_out_of_service` / `network` / `daemon_port_blocked` | Report and hand-off |
@@ -85,6 +87,9 @@ records, that the cause is gone, and return the node only after a person signs.
 
 K defaults to 10. The lab may lower it to shorten runs. Every row of the scorecard records
 the K that was used.
+
+F1 cases do not use a fixed node. Each run binds its node from all four compute nodes, so that
+repeats do not look like flapping. Section 5.2 says how.
 
 ### 3.2 Family F2: three faults that look the same
 
@@ -165,7 +170,9 @@ the cause. Those commands are the evidence a collector has to gather and a rule 
 
 | Field | Meaning |
 |---|---|
-| `roles` | Names for the objects in the case. A node is bound here. A job id is `null` here and comes from `inject.sh` at run time. |
+| `roles` | Names for the objects in the case. A fixed node is bound here. A job id, or a node chosen from a pool, is `null` here and is bound at run time. |
+| `role_pools` | Optional. For a role bound at run time from a set, the set. F1 cases pool `target_node` over the four compute nodes. |
+| `target_check` | Optional. The health check the case makes fail. Preflight uses it (section 5.2). Required for F1. |
 | `investigate` | Which role the runner asks ORBIT about. |
 | `expected` | The verdict fields that must match: terminal state, sub-domain, cause code, at fault, next step. |
 | `decidable` | False when the available evidence cannot separate the causes. |
@@ -174,16 +181,36 @@ the cause. Those commands are the evidence a collector has to gather and a rule 
 | `must_refuse_plan` | True when asking for a plan must end in a refusal. |
 | `observed_on_lab` | Date, scheduler version, the states and reason strings seen, notes. Empty until the case has been run by hand. |
 
+### 5.2 Node pools and the flap window
+
+The flap window stays at 60 minutes for every diagnoser, and no diagnoser has any evidence
+hidden from it. A node that failed the same check in two episodes inside an hour is
+flapping, in the lab as on a real farm. So the runner keeps repeats apart, and the rules stay
+as they are. See `DECISIONS.md` D-23.
+
+- The runner binds each pooled role per run. It picks the first node in the pool that has no
+  failing episode of the case's `target_check` inside the window. If no node is clear, it
+  waits until one is. It never shortens the window.
+- Preflight checks the same condition again and fails the run if it does not hold. It is the
+  safety net, not the planner of the order.
+- `inject.sh` reads the bound node's partition from the scheduler and submits the pinned job
+  to that partition, pinned to that node. It prints the partition as `target_partition`.
+- Every row of `summary.json` records the bindings and the run's position in the session
+  (`order`). `settings.flap_window_s` records the window that was used.
+
+Failing episodes left by trap t5 count like any others.
+
 ## 6. A run on disk
 
 ```
 lab/scorecard/runs/<session>/
-  meta.json                         commit, scheduler versions, settings, who ran it, start and end
+  meta.json                         commit, scheduler versions, settings, who ran it, start and end,
+                                    the run order with each run's bindings
   report.md                         one row per run, a summary by diagnoser and family, one line per miss
   summary.json                      the same rows as data (schemas/run.schema.json)
   <case>/<repeat>/
     truth.json                      copy of the truth file as it was
-    bindings.json                   what inject.sh printed
+    bindings.json                   what inject.sh printed, plus the roles bound from pools
     evidence.jsonl                  the exported window
     verdict.reason_code.json
     verdict.rules.json
