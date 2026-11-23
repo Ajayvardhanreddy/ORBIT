@@ -69,6 +69,10 @@ Each document names its schema: `orbit.evidence/1`, `orbit.verdict/1`, `orbit.pl
 `orbit.approval/1`, `orbit.truth/1`, `orbit.run/1`. A reader refuses a schema it does not
 know. Adding an optional field keeps the number. Anything else raises it.
 
+Version 1 is pre-release until ORBIT's own code writes the first document of a schema, or the
+first run artifact is committed. Until then a change keeps the number and gets a line in
+`DECISIONS.md`. See D-21.
+
 ## 2. Evidence
 
 ### 2.1 The record

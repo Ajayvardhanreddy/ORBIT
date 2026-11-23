@@ -205,3 +205,19 @@ part is the return, so that is where the first playbook goes.
 
 **Why.** The scheduler's JSON, the rules and the scoring are all data handling, and one
 language keeps the rule tests and the product in the same process.
+
+## D-21. Schema version 1 is pre-release until the first real document
+
+**Decision.** Until ORBIT's own code writes the first document of a schema, or the first run
+artifact is committed, a change to that schema keeps the number `/1` and gets a line in this
+file. From then on the rule in `DATA_CONTRACTS.md` section 1.5 applies in full.
+
+**Why.** On 2026-11-23 the only documents that exist are hand-written samples. Bumping to `/2`
+before anything reads `/1` adds a version nobody uses. The rule exists to protect readers of
+stored documents, and there are none yet.
+
+**Considered.** Bumping every schema the review on 2026-11-23 touched (evidence, truth, run).
+
+**Reopen if.** Never. It expires by itself on the first real document.
+
+Changes made under this entry, one line each, newest last:
