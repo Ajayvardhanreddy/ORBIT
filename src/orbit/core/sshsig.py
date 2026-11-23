@@ -90,8 +90,9 @@ def sign(document: bytes, key_path: Path | str, *, keygen: str | None = None, ti
     an existing signature file and still exits 0, so it must never be pointed at a path
     that may already hold one.
 
-    If the key has a passphrase, ssh-keygen asks for it on the terminal by itself. A key held
-    by ssh-agent also works: pass the path of its public key.
+    Expected, not yet confirmed: if the key has a passphrase, ssh-keygen asks for it on the
+    terminal by itself, and a key held by ssh-agent works when ``key_path`` is its public key.
+    Both are confirmed on Day 6 and recorded in the scheduler-facts skill.
     """
     if not isinstance(document, (bytes, bytearray)) or not document:
         raise ValueError("document must be non-empty bytes")
