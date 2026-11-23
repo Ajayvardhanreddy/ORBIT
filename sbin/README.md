@@ -21,11 +21,14 @@ user's site directory.
 ### Call
 
 ```
-sudo -n /usr/local/sbin/orbit-run ACTION APPROVAL_FILE SIGNATURE_FILE
+sudo -n /usr/local/sbin/orbit-run ACTION < approval-and-signature
 ```
 
-`ACTION` is one of `slurm-resume`, `slurm-redrain`, `lsf-open`, `lsf-reclose`. The two files
-are whatever the executor pulled from the server. The wrapper trusts neither.
+`ACTION` is one of `slurm-resume`, `slurm-redrain`, `lsf-open`, `lsf-reclose`. Standard input
+carries the approval bytes, one newline byte (0x0A), then the armored signature. That is
+whatever the executor pulled from the server, and the wrapper trusts none of it. The caller
+passes no path, so the wrapper never opens a file its caller named. See
+`docs/DECISIONS.md` D-26.
 
 ### Checks, in this order
 
@@ -38,8 +41,12 @@ Stop at the first failure and report its reason code
    by group or others. Otherwise refuse.
 3. `mode` is `approve` and `acknowledge_scheduler_actions` is true. Otherwise
    `not_acknowledged`.
-4. Both input files are regular files, opened without following a link, at most 64 KB and
-   16 KB. Read them once and work on the bytes in memory.
+4. Read standard input once, up to 80 KB and one byte, and work on the bytes in memory. The
+   approval is everything before the first newline byte, at most 64 KB. The signature is
+   everything after it, at most 16 KB. Canonical JSON never holds a raw newline byte, because
+   the serializer escapes it, so the first newline always ends the approval. More than 80 KB,
+   no newline, or an approval part over 64 KB: `not_canonical`. A signature part over 16 KB:
+   `signature_invalid`.
 5. The approval bytes are canonical JSON with exactly the ten fields of
    `schemas/approval.schema.json`. Otherwise `not_canonical`. The wrapper has its own copy
    of the canonical rules, tested against `examples/canonical-vectors.json`.
@@ -49,7 +56,8 @@ Stop at the first failure and report its reason code
    more than 60 seconds in the future. For a forward action, now also lies between
    `issued_at` and `expires_at`, with 60 seconds of skew. Otherwise `approval_expired`. For
    an inverse action the expiry does not apply. Its time limit is checked in step 11.
-9. The signature verifies:
+9. The signature verifies. The wrapper writes the signature part to a new file in a
+   directory only root can read, because `ssh-keygen` reads a signature from a file:
    `/usr/bin/ssh-keygen -Y verify -f /etc/orbit/allowed_signers -I <approver> -n orbit-approval -s <signature>`
    with the approval bytes on standard input. Exit code 0 and the expected confirmation
    line, or `signature_invalid`.
@@ -85,13 +93,18 @@ One JSON object on standard output, always.
 
 "Could not check" is a refusal. It never means allowed.
 
+A refusal's `detail` is fixed text, chosen from a table in the wrapper by the check that
+failed. It never holds a byte of the input, and never the output of `ssh-keygen`. `stderr` on
+exit 20 is the scheduler command's own error output, cut at 4 KB.
+
 ### What it must never do
 
 - Use a shell, `eval`, or a string that a shell will read.
 - Import from `src/` or from any third-party package.
 - Read an environment variable to decide anything.
 - Open a network connection.
-- Accept a command, a flag or a path to a program from its caller.
+- Accept a command, a flag or a path from its caller. Its only argument is `ACTION`.
+- Put a byte of its input into its output.
 - Retry.
 
 ### Tests it needs before Day 6 is done
@@ -107,9 +120,21 @@ real ones on the lab.
 - An inverse 30 minutes and one second after the forward action, an inverse with no forward
   action, and a second inverse are each refused with their reason code.
 - A node name with a space, a semicolon, a quote or a leading dash is refused.
-- A link in place of an input file is refused.
+- Standard input with no newline, with an approval part over 64 KB, or with more than 80 KB
+  in total is refused, and nothing runs.
+- No output contains a byte of the input: each part carries a marker string, and no refusal
+  output shows it.
 - The canonical vectors give the published bytes and hashes.
 - On the lab: `orbit` and `orbit-exec` cannot run `scontrol update` themselves.
+
+### Known limit on Slurm
+
+Between reading each node's state in step 12 and running the command in step 13, a person can
+change that node. `scontrol update` has no compare-and-set on node state, so the wrapper
+cannot close this window. Its length is not measured. If a person drains a node inside it,
+the resume undoes that drain. The agent records both changes, so the node's timeline shows
+what happened. On LSF, opening under the lock id `orbit_hc` is expected to leave a person's
+lock in place, which would close the window there. Day 9 confirms it.
 
 ## orbit-probe, the node probe
 

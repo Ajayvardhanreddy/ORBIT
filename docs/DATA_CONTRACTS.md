@@ -453,6 +453,9 @@ What an inverse costs in trust: a signed resume also authorises one redrain of t
 | `rollback_too_late` | An inverse arrived more than 30 minutes after its forward action. |
 | `no_forward_action` | An inverse arrived for an approval whose forward action never ran. |
 
+A refusal's `detail` is fixed text chosen by the check that refused. It never contains bytes
+from the input that was refused.
+
 In `observe` mode the executor writes `exec.observed` instead. That is the normal outcome of
 the mode, not a refusal.
 

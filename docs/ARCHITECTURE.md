@@ -551,6 +551,7 @@ Two import rules are tested, not just stated:
 | Model endpoint is slow or down | The rules verdict stands. The model stage is skipped after its deadline and the report says so. |
 | Executor is down | `orbit apply` stays in `apply_requested` until the approval expires. Nothing runs late. |
 | Clock skew between laptop and admin host | Approvals carry an expiry. The wrapper allows 60 seconds of skew and refuses beyond it. |
+| A person changes a node between the wrapper's read of it and its command (Slurm) | Not prevented. `scontrol update` has no compare-and-set, so a drain made in that window is undone by the resume. The agent records both changes. A known limit, stated in `sbin/README.md`. |
 | Someone edits the plan after approval | The hash no longer matches. The executor refuses and records `plan_hash_mismatch`. |
 | Node state changes between plan and apply | The executor's live re-check fails. It refuses and records `state_changed`. |
 | The fault returns after a resume | The health check drains the node again within one interval. The verifier fails, the inverse action is requested, and a person is told. |

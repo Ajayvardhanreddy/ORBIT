@@ -343,3 +343,26 @@ answer.
   scheduler's.
 
 **Reopen if.** A check is added that needs root to read what it checks.
+
+## D-26. The wrapper reads the approval on standard input and echoes none of it
+
+**Decision.** `orbit-run` takes one argument, the action. The approval bytes, one newline
+byte and the armored signature arrive on standard input, with size limits. A refusal's
+detail is fixed text and never contains input bytes. The race between the wrapper's read of
+live state and its scheduler command is documented as a known limit on Slurm.
+
+**Why.** Revision 4 had the wrapper open two paths named by `orbit-exec`, as root. A caller
+could name any file root can read. Even with link and size checks, a refusal that quoted the
+bytes it failed to parse would leak that file. With standard input the wrapper never opens a
+path its caller chose, and fixed details mean a refusal says only which check failed.
+Canonical JSON never contains a raw newline byte, so splitting at the first one cannot be
+fooled.
+
+**Considered.**
+
+- Paths, with a check that each file is owned by `orbit-exec`. That needs a user lookup and
+  still opens caller-chosen paths as root.
+- A JSON envelope around both parts. The signed bytes would then sit inside a second layer
+  of JSON, parsed by root before the signature is checked.
+
+**Reopen if.** A scheduler needs input larger than the limits allow.
