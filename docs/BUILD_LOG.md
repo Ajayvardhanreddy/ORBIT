@@ -43,3 +43,50 @@ Seen on the lab:
 Next:
 - Day 0 of `BUILD_PLAN.md`: repository, tools, `make setup`, `make check`, `orbit doctor`,
   the approval key, the AWS budget alarm, and the LSF download.
+
+## 2026-11-23, Day 0: setup done, and a design review before Day 1
+
+Passed:
+- Repository: first commit `95e80f7`, pushed to `origin/main`.
+- Tools on the laptop: Python 3.14.7 in `.venv` (CI uses 3.12), Terraform 1.16.0, AWS CLI
+  2.36.40 with working credentials (`aws sts get-caller-identity`), Docker 29.8.2,
+  shellcheck 0.11.0, OpenSSH 10.3p1 with LibreSSL 3.3.6.
+- `make check` passes on the laptop: ruff clean, text check clean, shell checks passed, 391
+  tests passed and 2 skipped. The two skips wait for recorded fixtures, which arrive on Day 2.
+- CI on `main` is green for `cc8c125`, as read by the owner on the Actions tab. The repo is
+  private and `gh` is not installed, so it was not checked from here. The literal "first
+  push" was `95e80f7`; the check was made on the newest run instead.
+- `orbit doctor` reports the approval signature round trip as ok, with ED25519 on this
+  OpenSSH build.
+- Approval key `orbit-approver` in the owner's SSH directory, made by the owner, with a
+  passphrase: an empty passphrase does not open it. Public fingerprint
+  `SHA256:T1jOfzhEE5adYs2ADxuRGMuOYsvN9Hg6xSn5+FCRyXw`.
+- AWS budget alarm, before any `terraform apply`: "month budget", 25 USD per month, alerts
+  by email at 85% actual, 100% actual and 100% forecasted. Read back with `aws budgets`.
+- LSF Suite Community Edition 10.2.0.15 downloaded: the x86_64 package and the quick start
+  guide, hashes in the scheduler-facts skill. Kept in `lsf/`, which git ignores.
+- `ARCHITECTURE.md` and the rest of the repository read end to end.
+- A review before Day 1 found gaps in the design. The owner's decisions are recorded as
+  D-21 to D-26 in commits `a0bb4a8` to `cc8c125`, as documentation and schema changes only.
+
+Not passed:
+- None of the Day 0 checks.
+
+Seen on the lab:
+- The lab was not touched. Seen outside it:
+  - IBM's older 10.2.0.6 download listing returns HTTP 404 for its package.
+  - The 10.2.0.15 quick start guide names only "64-bit x86 Linux" and does not say whether
+    Ubuntu 24.04 is supported. Day 9 must read IBM's LSF system requirements before
+    choosing an image.
+  - The guide asks for `LSF_STRICT_CHECKING=ENHANCED` after install. All three are recorded
+    in the scheduler-facts skill.
+- GitHub reports the repository moved to `Ajayvardhanreddy/ORBIT`. Pushes still work through
+  the redirect, and the remote URL was not changed.
+
+Next:
+- Day 1, with D-22 in force: no secret in user data. The owner writes
+  `farm/infra/terraform/terraform.tfvars` with their IP and starts the lab with
+  `/lab-session start`.
+- Open: `tests/test_lab_lib.py::test_retry_until_gives_up_after_the_limit` failed once in
+  about fifteen runs. `lib.sh` takes its deadline from whole seconds, so the wait can be
+  shorter than the test's lower bound of 1.5 seconds. Fix it as a test of its own.
