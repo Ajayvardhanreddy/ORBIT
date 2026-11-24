@@ -18,6 +18,10 @@
 #   farm/scripts/distribute-secrets.sh                 the normal run
 #   farm/scripts/distribute-secrets.sh --forget-hosts  after a rebuild reused an address
 #
+# Known limit: the first connection to a new address trusts the host key it is shown
+# (StrictHostKeyChecking=accept-new), and the MUNGE key then travels over that connection.
+# On this lab the path is the public internet to AWS. A real site pins host keys first.
+#
 # SSH_KEY names the login key. The default is the farm's, ~/.ssh/slurm-lab.
 set -euo pipefail
 
