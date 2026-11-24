@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""orbit-probe: a read-only look at one compute node, for ORBIT's agent.
+
+Installed at /usr/local/sbin/orbit-probe, owned by root, mode 0755. The orbit-probe user's
+only SSH key runs this file as a forced command, so the request arrives in
+SSH_ORIGINAL_COMMAND and nothing else can be run with that key. The contract is in
+sbin/README.md.
+
+It must never change anything: no restart, no write outside its own output, no scontrol.
+No part of the request reaches a command line. It prints one JSON object and nothing else.
+
+Standard library only. It imports nothing from src/.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+PROBE_VERSION = 1
+DAEMON_UNIT = "slurmd.service"
+DAEMON_PORT = 6818
+SYSTEMCTL = "/usr/bin/systemctl"
+HEALTH_CHECK = "/usr/local/sbin/slurm-healthcheck.sh"
+TCP_LISTEN = "0A"
+
+
+def run(argv: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
+    """Run a fixed argument list. Nothing from the request is ever part of it."""
+    return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=timeout)
+
+
+def unit_is_active(unit: str) -> bool:
+    return run([SYSTEMCTL, "is-active", "--quiet", unit], timeout=10).returncode == 0
+
+
+def unit_main_pid(unit: str) -> int | None:
+    result = run([SYSTEMCTL, "show", "--property=MainPID", "--value", unit], timeout=10)
+    text = result.stdout.strip()
+    if result.returncode != 0 or not text.isdigit() or text == "0":
+        return None
+    return int(text)
+
+
+def process_state(pid: int, proc: Path) -> str | None:
+    """The state letter from /proc/<pid>/stat. The name field may hold spaces and
+    parentheses, so the letter is read after the last closing parenthesis."""
+    try:
+        stat = (proc / str(pid) / "stat").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    fields = stat.rsplit(")", 1)[-1].split()
+    return fields[0] if fields else None
+
+
+def port_is_listening(port: int, proc: Path) -> bool:
+    wanted = f"{port:04X}"
+    for table in ("tcp", "tcp6"):
+        try:
+            lines = (proc / "net" / table).read_text(encoding="utf-8").splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            fields = line.split()
+            if len(fields) > 3 and fields[1].rsplit(":", 1)[-1] == wanted and fields[3] == TCP_LISTEN:
+                return True
+    return False
+
+
+def uptime_seconds(proc: Path) -> int:
+    return int(float((proc / "uptime").read_text(encoding="utf-8").split()[0]))
+
+
+def node_probe(proc: Path = Path("/proc")) -> dict[str, object]:
+    active = unit_is_active(DAEMON_UNIT)
+    pid = unit_main_pid(DAEMON_UNIT) if active else None
+    return {
+        "node": socket.gethostname().split(".")[0],
+        "daemon_unit": DAEMON_UNIT,
+        "daemon_active": active,
+        "daemon_pid": pid,
+        "daemon_process_state": process_state(pid, proc) if pid is not None else None,
+        "port": DAEMON_PORT,
+        "port_listening": port_is_listening(DAEMON_PORT, proc),
+        "uptime_s": uptime_seconds(proc),
+        "probe_version": PROBE_VERSION,
+    }
+
+
+def health_probe(health_check: str = HEALTH_CHECK) -> dict[str, object]:
+    """Run the site health check with --check-only and return its one line, parsed.
+    That mode never drains and never writes to syslog. It exits 0 when every check
+    passes and 1 when one fails. Anything else means it gave no result."""
+    result = run([health_check, "--check-only"], timeout=30)
+    lines = result.stdout.splitlines()
+    if result.returncode not in (0, 1) or len(lines) != 1:
+        raise ProbeError("health check gave no result")
+    try:
+        line = json.loads(lines[0])
+    except json.JSONDecodeError as error:
+        raise ProbeError("health check gave no result") from error
+    if not isinstance(line, dict):
+        raise ProbeError("health check gave no result")
+    return line
+
+
+class ProbeError(Exception):
+    """A probe that could not produce its object. The message is fixed text."""
+
+
+def answer(request: str) -> tuple[dict[str, object], int]:
+    if request in ("", "node"):
+        return node_probe(), 0
+    if request == "health":
+        return health_probe(), 0
+    return {"error": "unknown request"}, 2
+
+
+def main() -> int:
+    request = os.environ.get("SSH_ORIGINAL_COMMAND", "").strip()
+    try:
+        body, status = answer(request)
+    except (ProbeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+        message = str(error) if isinstance(error, ProbeError) else "probe failed"
+        body, status = {"error": message}, 1
+    sys.stdout.write(json.dumps(body) + "\n")
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())
