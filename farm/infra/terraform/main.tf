@@ -106,14 +106,29 @@ resource "aws_key_pair" "slurm" {
 
 # ---------------------------------------------------------------------------
 # Instances. Static private IPs so /etc/hosts is stable and predictable.
-# user_data runs once at first boot to set the hostname and populate /etc/hosts
-# so nodes can resolve each other by short name (controller/compute-01/02).
+# One map names every host. The instances and /etc/hosts are both built from it.
 # ---------------------------------------------------------------------------
+locals {
+  controller = { name = "controller", ip = "10.20.1.10" }
+
+  compute = {
+    "compute-01" = "10.20.1.11"
+    "compute-02" = "10.20.1.12"
+    "compute-03" = "10.20.1.13"
+    "compute-04" = "10.20.1.14"
+  }
+
+  hosts = merge({ (local.controller.name) = local.controller.ip }, local.compute)
+
+  # Lines for /etc/hosts, one per host, in a fixed order.
+  hosts_lines = join("\n", [for name in sort(keys(local.hosts)) : "${local.hosts[name]} ${name}"])
+}
+
 resource "aws_instance" "controller" {
   ami                         = data.aws_ssm_parameter.ubuntu_2404.value
   instance_type               = var.controller_instance_type
   subnet_id                   = aws_subnet.public.id
-  private_ip                  = "10.20.1.10"
+  private_ip                  = local.controller.ip
   associate_public_ip_address = true
   key_name                    = aws_key_pair.slurm.key_name
   vpc_security_group_ids      = [aws_security_group.slurm.id]
@@ -122,22 +137,29 @@ resource "aws_instance" "controller" {
     http_tokens = "required" # enforce IMDSv2 (blocks a class of SSRF creds theft)
   }
 
+  # slurmctld, slurmdbd, MariaDB and the forwarded logs of four nodes live here.
   root_block_device {
     volume_type = "gp3"
-    volume_size = 8
+    volume_size = 20
     encrypted   = true
   }
 
-  user_data = <<-EOF
+  # A changed bootstrap rebuilds the host. Nothing is fixed on a node by hand.
+  user_data_replace_on_change = true
+  user_data                   = <<-EOF
     #!/bin/bash
     set -eux
-    hostnamectl set-hostname controller
+    hostnamectl set-hostname ${local.controller.name}
     cat >> /etc/hosts <<'HOSTS'
-    10.20.1.10 controller
-    10.20.1.11 compute-01
-    10.20.1.12 compute-02
+    ${local.hosts_lines}
     HOSTS
   EOF
+
+  # The AMI lookup follows Canonical's newest image. Without this, every new image
+  # would plan to replace the whole cluster.
+  lifecycle {
+    ignore_changes = [ami]
+  }
 
   tags = {
     Name = "slurm-controller"
@@ -146,10 +168,7 @@ resource "aws_instance" "controller" {
 }
 
 resource "aws_instance" "compute" {
-  for_each = {
-    "compute-01" = "10.20.1.11"
-    "compute-02" = "10.20.1.12"
-  }
+  for_each = local.compute
 
   ami                         = data.aws_ssm_parameter.ubuntu_2404.value
   instance_type               = var.compute_instance_type
@@ -169,16 +188,19 @@ resource "aws_instance" "compute" {
     encrypted   = true
   }
 
-  user_data = <<-EOF
+  user_data_replace_on_change = true
+  user_data                   = <<-EOF
     #!/bin/bash
     set -eux
     hostnamectl set-hostname ${each.key}
     cat >> /etc/hosts <<'HOSTS'
-    10.20.1.10 controller
-    10.20.1.11 compute-01
-    10.20.1.12 compute-02
+    ${local.hosts_lines}
     HOSTS
   EOF
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
 
   tags = {
     Name = each.key
