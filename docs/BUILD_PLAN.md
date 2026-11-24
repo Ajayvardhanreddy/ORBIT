@@ -210,9 +210,10 @@ Farm, in `farm/`:
 
 Server host, in `deploy/aws/`:
 
-- A separate Terraform root for `orbit-01`: `t3.small`, 10.20.1.20, the farm's subnet,
-  security group and key. Cloud-init installs Docker and the compose plugin. No ORBIT code
-  runs there yet.
+- A separate Terraform root for `orbit-01`: `t3.small`, 10.20.1.20, the farm's subnet and key,
+  and a security group of its own: 8080 from the controller only, 22 from the operator's /32.
+  It is not a member of the farm's group, so it has no path into the cell (D-15, D-27).
+  Cloud-init installs Docker and the compose plugin. No ORBIT code runs there yet.
 - Make targets: `farm-plan`, `farm-up`, `farm-down`, `server-plan`, `server-up`,
   `server-down`, `lab-stop`, `lab-start`, `lab-status`, `tunnel`.
 
@@ -243,8 +244,9 @@ Acceptance:
   2001, 2002 and 2003 on every host where the user exists.
 - As `orbit`, the probe key returns the probe JSON from every node and cannot run anything
   else. Try `ssh ... orbit-probe@compute-01 id` and record what happens.
-- `orbit-01` answers the controller on port 8080 with a test listener, and the security
-  group has no rule that opens 8080 to the internet.
+- `orbit-01` answers the controller on port 8080 with a test listener, and its security
+  group has no rule that opens 8080 to the internet. From `orbit-01`, the controller's 22,
+  6817 and 514 and a compute node's 22 and 6818 do not answer.
 - A nightly stop and a morning start bring the cluster back with no hand fixes.
 - On a healthy node and under each of the three health faults, the check gives the same
   result as root and as `orbit-probe`. A probe run leaves nothing behind: the next real run

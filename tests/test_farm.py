@@ -255,3 +255,24 @@ def test_the_relay_accepts_one_ed25519_key(text):
 def test_the_relay_refuses_anything_but_one_ed25519_key(text):
     """A second line in the probe public key would become a key with no forced command."""
     assert not relay_accepts_probe_key(text)
+
+
+SERVER = ROOT / "deploy" / "aws"
+
+
+def test_the_server_host_is_not_in_the_farm_security_group():
+    """The server holds no network path into a cell (D-15, D-27)."""
+    source = "\n".join(path.read_text(encoding="utf-8") for path in sorted(SERVER.glob("*.tf")))
+    groups = re.findall(r"vpc_security_group_ids\s*=\s*\[([^\]]*)\]", source)
+    assert groups == ["aws_security_group.server.id"]
+    assert "var.security_group_id" not in source
+
+
+def test_the_server_admits_8080_from_the_controller_only():
+    source = (SERVER / "main.tf").read_text(encoding="utf-8")
+    rules = re.findall(r'resource "aws_vpc_security_group_ingress_rule" "(\w+)" \{(.*?)\n\}', source, re.S)
+    ports = {name: re.search(r"from_port\s*=\s*(\d+)", body).group(1) for name, body in rules}
+    assert ports == {"api_from_controller": "8080", "ssh": "22"}
+    api = dict(rules)["api_from_controller"]
+    assert 'cidr_ipv4   = "${var.controller_ip}/32"' in api
+    assert "referenced_security_group_id" not in source

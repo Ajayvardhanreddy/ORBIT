@@ -16,10 +16,12 @@ SERVER_TF   := deploy/aws
 PROJECT_TAG ?= slurm-eda-lab
 SSH_KEY     ?= $(HOME)/.ssh/slurm-lab
 LOCAL_PORT  ?= 8080
-# deploy/aws joins the farm's network. Its ids are read from the farm's outputs each time.
-SERVER_VARS  = -var subnet_id=$$(terraform -chdir=$(FARM_TF) output -raw subnet_id) \
-               -var security_group_id=$$(terraform -chdir=$(FARM_TF) output -raw security_group_id) \
-               -var key_name=$$(terraform -chdir=$(FARM_TF) output -raw key_name)
+# deploy/aws joins the farm's subnet with its own security group. Its inputs are read from
+# the farm's outputs each time.
+SERVER_VARS  = -var vpc_id=$$(terraform -chdir=$(FARM_TF) output -raw vpc_id) \
+               -var subnet_id=$$(terraform -chdir=$(FARM_TF) output -raw subnet_id) \
+               -var key_name=$$(terraform -chdir=$(FARM_TF) output -raw key_name) \
+               -var allowed_ssh_cidr=$$(terraform -chdir=$(FARM_TF) output -raw allowed_ssh_cidr)
 
 .PHONY: help setup check lint fmt test text shell diagrams doctor examples \
         farm-plan farm-up farm-secrets farm-down server-plan server-up server-down \

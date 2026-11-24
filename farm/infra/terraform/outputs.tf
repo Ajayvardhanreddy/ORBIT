@@ -27,7 +27,8 @@ output "ssh_commands" {
   )
 }
 
-# The server host in deploy/aws joins the farm's network. It reads these four.
+# The server host in deploy/aws joins the farm's subnet with its own security group.
+# make server-plan and make server-up pass these outputs to it.
 output "vpc_id" {
   description = "Id of the farm VPC"
   value       = aws_vpc.slurm.id
@@ -46,4 +47,9 @@ output "security_group_id" {
 output "key_name" {
   description = "Name of the EC2 key pair the farm uses"
   value       = aws_key_pair.slurm.key_name
+}
+
+output "allowed_ssh_cidr" {
+  description = "The operator's /32, reused for SSH to the server host"
+  value       = var.allowed_ssh_cidr
 }
