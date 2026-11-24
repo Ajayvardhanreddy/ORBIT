@@ -31,6 +31,8 @@ ALLOWED_INPUTS = {
     "slurm_conf": {"local.slurm_conf"},
     "cgroup_conf": {"local.cgroup_conf"},
     "healthcheck": {"local.healthcheck"},
+    "slurmdbd_conf": {"local.slurmdbd_conf"},
+    "mariadb_cnf": {"local.mariadb_cnf"},
 }
 
 # The repository files a template may carry, by the local that reads them.
@@ -38,6 +40,8 @@ REPO_FILES = {
     "slurm_conf": "config/slurm.conf",
     "cgroup_conf": "config/cgroup.conf",
     "healthcheck": "scripts/slurm-healthcheck.sh",
+    "slurmdbd_conf": "config/slurmdbd.conf",
+    "mariadb_cnf": "config/mariadb-farm.cnf",
 }
 
 TEMPLATEFILE_CALL = re.compile(

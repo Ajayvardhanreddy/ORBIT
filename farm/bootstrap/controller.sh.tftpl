@@ -28,7 +28,7 @@ HOSTS_EOF
 log "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q munge slurmctld slurm-client
+apt-get install -y -q munge slurmctld slurmdbd slurm-client mariadb-server
 
 log "writing the Slurm configuration"
 install -d -m 0755 /etc/slurm
@@ -52,9 +52,62 @@ fi
 chown munge:munge /etc/munge/munge.key
 chmod 0400 /etc/munge/munge.key
 
-log "starting munge and slurmctld"
-systemctl enable munge slurmctld
+log "starting munge"
+systemctl enable munge
 systemctl restart munge
+
+# Accounting. The slurm database user is authenticated by unix_socket: MariaDB trusts the
+# Unix user of the connecting process, so no database password exists anywhere.
+log "configuring MariaDB"
+cat > /etc/mysql/mariadb.conf.d/90-farm.cnf <<'MARIADB_CNF_EOF'
+${mariadb_cnf}
+MARIADB_CNF_EOF
+chmod 0644 /etc/mysql/mariadb.conf.d/90-farm.cnf
+systemctl enable mariadb
+systemctl restart mariadb
+mariadb <<'SQL_EOF'
+CREATE DATABASE IF NOT EXISTS slurm_acct_db;
+CREATE USER IF NOT EXISTS 'slurm'@'localhost' IDENTIFIED VIA unix_socket;
+GRANT ALL ON slurm_acct_db.* TO 'slurm'@'localhost';
+SQL_EOF
+
+log "starting slurmdbd"
+cat > /etc/slurm/slurmdbd.conf <<'SLURMDBD_CONF_EOF'
+${slurmdbd_conf}
+SLURMDBD_CONF_EOF
+chown slurm:slurm /etc/slurm/slurmdbd.conf
+chmod 0600 /etc/slurm/slurmdbd.conf
+systemctl enable slurmdbd
+systemctl restart slurmdbd
+
+log "waiting for slurmdbd to answer"
+answered=no
+for _ in $(seq 1 60); do
+    if sacctmgr -n -P show cluster >/dev/null 2>&1; then
+        answered=yes
+        break
+    fi
+    sleep 2
+done
+if [ "$answered" != yes ]; then
+    log "slurmdbd did not answer within 120 s"
+    exit 1
+fi
+
+log "adding the cluster, the eda account and the lab user"
+cluster="$(sed -n 's/^ClusterName=\([^[:space:]]*\).*/\1/p' /etc/slurm/slurm.conf)"
+if ! sacctmgr -n -P show cluster format=cluster | grep -qx "$cluster"; then
+    sacctmgr -i add cluster "$cluster"
+fi
+if ! sacctmgr -n -P show account format=account | grep -qx eda; then
+    sacctmgr -i add account eda Cluster="$cluster" Description="EDA lab jobs" Organization=lab
+fi
+if ! sacctmgr -n -P show user format=user | grep -qx ubuntu; then
+    sacctmgr -i add user ubuntu Account=eda DefaultAccount=eda
+fi
+
+log "starting slurmctld"
+systemctl enable slurmctld
 systemctl restart slurmctld
 
 log "done"
