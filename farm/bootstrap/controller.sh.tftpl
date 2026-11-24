@@ -106,6 +106,32 @@ if ! sacctmgr -n -P show user format=user | grep -qx ubuntu; then
     sacctmgr -i add user ubuntu Account=eda DefaultAccount=eda
 fi
 
+# The users ORBIT runs as. Neither has a sudo rule. orbit is in group adm so it can read
+# the forwarded logs. orbit-exec gets its one sudoers rule on Day 6, not here.
+log "adding the orbit and orbit-exec users"
+for user in orbit orbit-exec; do
+    if ! id "$user" >/dev/null 2>&1; then
+        useradd --create-home --shell /bin/bash "$user"
+    fi
+done
+usermod --append --groups adm orbit
+
+# The probe key pair is made here, for orbit. Only the public half leaves this host:
+# farm/scripts/distribute-secrets.sh installs it for orbit-probe on each compute node.
+log "making the probe key pair"
+install -d -o orbit -g orbit -m 0700 /var/lib/orbit-agent
+if [ ! -s /var/lib/orbit-agent/probe_key ]; then
+    runuser -u orbit -- ssh-keygen -q -t ed25519 -N "" -C "orbit probe key" -f /var/lib/orbit-agent/probe_key
+fi
+
+log "receiving the compute nodes' logs"
+install -d -o syslog -g adm -m 0750 /var/log/remote
+cat > /etc/rsyslog.d/60-farm-remote.conf <<'RSYSLOG_REMOTE_EOF'
+${rsyslog_remote}
+RSYSLOG_REMOTE_EOF
+chmod 0644 /etc/rsyslog.d/60-farm-remote.conf
+systemctl restart rsyslog
+
 log "starting slurmctld"
 systemctl enable slurmctld
 systemctl restart slurmctld

@@ -126,12 +126,15 @@ locals {
   # The bootstrap templates take hostnames, addresses and these files from the
   # repository, and nothing else. No secret ever goes into user data (D-22).
   # tests/test_farm.py holds the list of allowed inputs.
-  farm_dir      = "${path.module}/../.."
-  slurm_conf    = trimsuffix(file("${local.farm_dir}/config/slurm.conf"), "\n")
-  cgroup_conf   = trimsuffix(file("${local.farm_dir}/config/cgroup.conf"), "\n")
-  slurmdbd_conf = trimsuffix(file("${local.farm_dir}/config/slurmdbd.conf"), "\n")
-  mariadb_cnf   = trimsuffix(file("${local.farm_dir}/config/mariadb-farm.cnf"), "\n")
-  healthcheck   = trimsuffix(file("${local.farm_dir}/scripts/slurm-healthcheck.sh"), "\n")
+  farm_dir        = "${path.module}/../.."
+  slurm_conf      = trimsuffix(file("${local.farm_dir}/config/slurm.conf"), "\n")
+  cgroup_conf     = trimsuffix(file("${local.farm_dir}/config/cgroup.conf"), "\n")
+  slurmdbd_conf   = trimsuffix(file("${local.farm_dir}/config/slurmdbd.conf"), "\n")
+  mariadb_cnf     = trimsuffix(file("${local.farm_dir}/config/mariadb-farm.cnf"), "\n")
+  rsyslog_remote  = trimsuffix(file("${local.farm_dir}/config/rsyslog-remote.conf"), "\n")
+  rsyslog_forward = trimsuffix(file("${local.farm_dir}/config/rsyslog-forward.conf"), "\n")
+  orbit_probe     = trimsuffix(file("${local.farm_dir}/../sbin/orbit-probe"), "\n")
+  healthcheck     = trimsuffix(file("${local.farm_dir}/scripts/slurm-healthcheck.sh"), "\n")
 }
 
 resource "aws_instance" "controller" {
@@ -155,15 +158,18 @@ resource "aws_instance" "controller" {
   }
 
   # A changed bootstrap rebuilds the host. Nothing is fixed on a node by hand.
+  # User data is gzipped because EC2 caps it at 16 KB and the compute bootstrap is close
+  # to that. cloud-init unpacks it. tests/test_farm.py checks the compressed size.
   user_data_replace_on_change = true
-  user_data = templatefile("${local.farm_dir}/bootstrap/controller.sh.tftpl", {
-    hostname      = local.controller.name
-    hosts_lines   = local.hosts_lines
-    slurm_conf    = local.slurm_conf
-    cgroup_conf   = local.cgroup_conf
-    slurmdbd_conf = local.slurmdbd_conf
-    mariadb_cnf   = local.mariadb_cnf
-  })
+  user_data_base64 = base64gzip(templatefile("${local.farm_dir}/bootstrap/controller.sh.tftpl", {
+    hostname       = local.controller.name
+    hosts_lines    = local.hosts_lines
+    slurm_conf     = local.slurm_conf
+    cgroup_conf    = local.cgroup_conf
+    slurmdbd_conf  = local.slurmdbd_conf
+    mariadb_cnf    = local.mariadb_cnf
+    rsyslog_remote = local.rsyslog_remote
+  }))
 
   # The AMI lookup follows Canonical's newest image. Without this, every new image
   # would plan to replace the whole cluster.
@@ -199,13 +205,15 @@ resource "aws_instance" "compute" {
   }
 
   user_data_replace_on_change = true
-  user_data = templatefile("${local.farm_dir}/bootstrap/compute.sh.tftpl", {
-    hostname    = each.key
-    hosts_lines = local.hosts_lines
-    slurm_conf  = local.slurm_conf
-    cgroup_conf = local.cgroup_conf
-    healthcheck = local.healthcheck
-  })
+  user_data_base64 = base64gzip(templatefile("${local.farm_dir}/bootstrap/compute.sh.tftpl", {
+    hostname        = each.key
+    hosts_lines     = local.hosts_lines
+    slurm_conf      = local.slurm_conf
+    cgroup_conf     = local.cgroup_conf
+    healthcheck     = local.healthcheck
+    rsyslog_forward = local.rsyslog_forward
+    orbit_probe     = local.orbit_probe
+  }))
 
   lifecycle {
     ignore_changes = [ami]

@@ -50,6 +50,27 @@ HEALTHCHECK_EOF
 chown root:root /usr/local/sbin/slurm-healthcheck.sh
 chmod 0755 /usr/local/sbin/slurm-healthcheck.sh
 
+# orbit-probe answers the agent's probe key with one fixed script. The key itself, with
+# its forced command, is installed by farm/scripts/distribute-secrets.sh. The .ssh folder
+# is root's, so the probe user cannot change its own key options.
+log "adding the orbit-probe user and the probe script"
+if ! id orbit-probe >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/sh orbit-probe
+fi
+install -d -o root -g root -m 0755 /home/orbit-probe/.ssh
+cat > /usr/local/sbin/orbit-probe <<'ORBIT_PROBE_EOF'
+${orbit_probe}
+ORBIT_PROBE_EOF
+chown root:root /usr/local/sbin/orbit-probe
+chmod 0755 /usr/local/sbin/orbit-probe
+
+log "forwarding the health check and slurmd lines to the controller"
+cat > /etc/rsyslog.d/60-farm-forward.conf <<'RSYSLOG_FORWARD_EOF'
+${rsyslog_forward}
+RSYSLOG_FORWARD_EOF
+chmod 0644 /etc/rsyslog.d/60-farm-forward.conf
+systemctl restart rsyslog
+
 # Enabled, not started. After the key arrives, both start on every boot.
 systemctl enable munge slurmd
 

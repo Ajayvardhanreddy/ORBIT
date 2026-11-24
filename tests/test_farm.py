@@ -8,6 +8,7 @@ the way Terraform does, so the size limit is checked without a cloud account.
 
 from __future__ import annotations
 
+import gzip
 import re
 import shutil
 import subprocess
@@ -20,8 +21,11 @@ FARM = ROOT / "farm"
 TERRAFORM = FARM / "infra" / "terraform"
 BOOTSTRAP = FARM / "bootstrap"
 
-# EC2 rejects user data over 16 KB before base64 encoding.
+# EC2 rejects user data over 16 KB before base64 encoding. The farm sends it gzipped
+# (base64gzip in main.tf), so the limit applies to the compressed bytes. The budget leaves
+# room for Go's gzip to differ a little from Python's.
 USER_DATA_LIMIT = 16 * 1024
+USER_DATA_BUDGET = 12 * 1024
 
 # Every input a bootstrap template may receive, and the only expressions that may feed it.
 # A new input needs a line here, and a reason it is not a secret.
@@ -33,6 +37,9 @@ ALLOWED_INPUTS = {
     "healthcheck": {"local.healthcheck"},
     "slurmdbd_conf": {"local.slurmdbd_conf"},
     "mariadb_cnf": {"local.mariadb_cnf"},
+    "rsyslog_remote": {"local.rsyslog_remote"},
+    "rsyslog_forward": {"local.rsyslog_forward"},
+    "orbit_probe": {"local.orbit_probe"},
 }
 
 # The repository files a template may carry, by the local that reads them.
@@ -42,6 +49,9 @@ REPO_FILES = {
     "healthcheck": "scripts/slurm-healthcheck.sh",
     "slurmdbd_conf": "config/slurmdbd.conf",
     "mariadb_cnf": "config/mariadb-farm.cnf",
+    "rsyslog_remote": "config/rsyslog-remote.conf",
+    "rsyslog_forward": "config/rsyslog-forward.conf",
+    "orbit_probe": "../sbin/orbit-probe",
 }
 
 TEMPLATEFILE_CALL = re.compile(
@@ -155,8 +165,14 @@ def test_no_embedded_file_can_close_its_heredoc_early():
     ("template", "hostname"), [("controller.sh.tftpl", "controller"), ("compute.sh.tftpl", "compute-04")]
 )
 def test_rendered_user_data_fits_the_ec2_limit(template, hostname):
-    rendered = render(template, hostname)
-    assert len(rendered.encode("utf-8")) < USER_DATA_LIMIT
+    compressed = gzip.compress(render(template, hostname).encode("utf-8"), mtime=0)
+    assert len(compressed) < USER_DATA_BUDGET < USER_DATA_LIMIT
+
+
+def test_every_host_sends_gzipped_user_data():
+    source = terraform_source()
+    assert "user_data =" not in source
+    assert source.count("user_data_base64 = base64gzip(templatefile(") == 2
 
 
 @pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck is not installed")
