@@ -135,14 +135,16 @@ usermod --append --groups adm orbit
 log "making the probe key pair"
 install -d -o orbit -g orbit -m 0700 /var/lib/orbit-agent
 install -d -o root -g root -m 0755 /etc/orbit
+# The pair is made in a folder only root can use, then each half is copied into place.
+# Root never runs chown or mv inside /var/lib/orbit-agent, which orbit owns, so a symlink
+# planted there cannot redirect root's writes.
 if [ ! -s /etc/orbit/probe_key.pub ]; then
-    rm -f /var/lib/orbit-agent/probe_key /var/lib/orbit-agent/probe_key.pub
-    ssh-keygen -q -t ed25519 -N "" -C "orbit probe key" -f /var/lib/orbit-agent/probe_key
-    mv /var/lib/orbit-agent/probe_key.pub /etc/orbit/probe_key.pub
-    chown root:root /etc/orbit/probe_key.pub
-    chmod 0644 /etc/orbit/probe_key.pub
-    chown orbit:orbit /var/lib/orbit-agent/probe_key
-    chmod 0400 /var/lib/orbit-agent/probe_key
+    keydir="$(mktemp -d)"
+    ssh-keygen -q -t ed25519 -N "" -C "orbit probe key" -f "$keydir/probe_key"
+    rm -f /var/lib/orbit-agent/probe_key
+    install -o orbit -g orbit -m 0400 "$keydir/probe_key" /var/lib/orbit-agent/probe_key
+    install -o root -g root -m 0644 "$keydir/probe_key.pub" /etc/orbit/probe_key.pub
+    rm -rf "$keydir"
 fi
 
 log "receiving the compute nodes' logs"

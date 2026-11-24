@@ -3,9 +3,11 @@
 #
 # Each run appends one JSON line to /var/log/slurm-healthcheck.log, which only root can
 # write. rsyslog forwards that file to the controller under the tag slurm-healthcheck. A
-# line sent with `logger -t slurm-healthcheck` by any other user is not forwarded, so a
-# forwarded line always comes from this script. When a check fails, the node drains itself
-# with the reason "[HC] <check>", checks joined by "; ".
+# line sent with `logger -t slurm-healthcheck` by any other user is not forwarded.
+# Known limit: a process on a compute node can still open TCP 514 to the controller itself
+# and send a line for its own node. Only ubuntu, which has sudo, runs jobs on this lab.
+# When a check fails, the node drains itself with the reason "[HC] <check>", checks joined
+# by "; ".
 # It never resumes a node. Returning a node to service is a separate decision
 # (docs/DECISIONS.md D-19).
 #
