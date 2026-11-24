@@ -51,12 +51,16 @@ chown root:root /usr/local/sbin/slurm-healthcheck.sh
 chmod 0755 /usr/local/sbin/slurm-healthcheck.sh
 
 # orbit-probe answers the agent's probe key with one fixed script. The key itself, with
-# its forced command, is installed by farm/scripts/distribute-secrets.sh. The .ssh folder
-# is root's, so the probe user cannot change its own key options.
+# its forced command, is installed by farm/scripts/distribute-secrets.sh. Its home and
+# .ssh folder are root's, so the probe user cannot change its own key or its options.
+# uid 2003 is used by no user on the controller (see the controller bootstrap).
 log "adding the orbit-probe user and the probe script"
 if ! id orbit-probe >/dev/null 2>&1; then
-    useradd --create-home --shell /bin/sh orbit-probe
+    groupadd --gid 2003 orbit-probe
+    useradd --uid 2003 --gid 2003 --create-home --shell /bin/sh orbit-probe
 fi
+chown root:root /home/orbit-probe
+chmod 0755 /home/orbit-probe
 install -d -o root -g root -m 0755 /home/orbit-probe/.ssh
 cat > /usr/local/sbin/orbit-probe <<'ORBIT_PROBE_EOF'
 ${orbit_probe}

@@ -106,12 +106,24 @@ if ! sacctmgr -n -P show user format=user | grep -qx ubuntu; then
     sacctmgr -i add user ubuntu Account=eda DefaultAccount=eda
 fi
 
-# The users ORBIT runs as. Neither has a sudo rule. orbit is in group adm so it can read
-# the forwarded logs. orbit-exec gets its one sudoers rule on Day 6, not here.
+# Only members of farm-users may submit jobs (AllowGroups in slurm.conf). The lab's admin
+# user is one. ORBIT's users are not: submitting a job is a scheduler write.
+log "adding the farm-users group"
+if ! getent group farm-users >/dev/null; then
+    groupadd --gid 2100 farm-users
+fi
+usermod --append --groups farm-users ubuntu
+
+# The users ORBIT runs as, with fixed ids that no other host reuses: orbit 2001,
+# orbit-exec 2002, and orbit-probe 2003 on the compute nodes. Without fixed ids, orbit here
+# and orbit-probe there would both be 1001. Neither has a sudo rule. orbit is in group adm
+# so it can read the forwarded logs. orbit-exec gets its one sudoers rule on Day 6.
 log "adding the orbit and orbit-exec users"
-for user in orbit orbit-exec; do
+for spec in "orbit 2001" "orbit-exec 2002"; do
+    read -r user uid <<<"$spec"
     if ! id "$user" >/dev/null 2>&1; then
-        useradd --create-home --shell /bin/bash "$user"
+        groupadd --gid "$uid" "$user"
+        useradd --uid "$uid" --gid "$uid" --create-home --shell /bin/bash "$user"
     fi
 done
 usermod --append --groups adm orbit

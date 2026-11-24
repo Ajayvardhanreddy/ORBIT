@@ -198,9 +198,11 @@ Farm, in `farm/`:
   unique temporary names, cleanup on exit, and no read that needs root (`DECISIONS.md` D-25).
 - Logs: rsyslog on each compute node forwards the health check lines and slurmd lines to the
   controller on 514/tcp. The controller writes them under `/var/log/remote/<host>/`.
-- Users on the controller: `orbit` (in group `adm`, no sudo) and `orbit-exec` (no sudo yet).
-  User on the compute nodes: `orbit-probe`, whose only key is a forced command that runs
-  `/usr/local/sbin/orbit-probe`.
+- Users on the controller: `orbit` (uid 2001, in group `adm`, no sudo) and `orbit-exec`
+  (uid 2002, no sudo yet). User on the compute nodes: `orbit-probe` (uid 2003, root-owned
+  home), whose only key is a forced command that runs `/usr/local/sbin/orbit-probe`. Only the
+  `farm-users` group may submit jobs, so ORBIT's users cannot. Root makes the probe key pair
+  and keeps the public half in `/etc/orbit`.
 - `sbin/orbit-probe`: prints one JSON object with the daemon unit state, the daemon process
   state, whether the port listens, and uptime. When asked for `health` it runs the health
   check with `--check-only`. The contract is in `sbin/README.md`.
@@ -236,6 +238,9 @@ Acceptance:
   change.
 - As `orbit` and as `orbit-exec`, `scontrol update nodename=compute-01 state=resume` fails.
   Record the exact error text.
+- As `orbit` and as `orbit-exec`, `sbatch` and `srun` are refused. A job is a scheduler write.
+  Record the exact error text. `id orbit`, `id orbit-exec` and `id orbit-probe` show uids
+  2001, 2002 and 2003 on every host where the user exists.
 - As `orbit`, the probe key returns the probe JSON from every node and cannot run anything
   else. Try `ssh ... orbit-probe@compute-01 id` and record what happens.
 - `orbit-01` answers the controller on port 8080 with a test listener, and the security
