@@ -190,17 +190,21 @@ Farm, in `farm/`:
 - `slurm.conf`: nodes `compute-[01-04]`. Feature `std` on 01 and 02, `himem` on 03 and 04
   (nominal, same hardware). Partitions `eda` (01 and 02, default) and `himem` (03 and 04).
 - Health check: the reason becomes `[HC] <check>` with `; ` between checks. Check names are
-  `forced_failure`, `root_disk_full` and `tmp_not_writable`. Log one JSON line per run under
-  the syslog tag `slurm-healthcheck`. Add `--check-only`, which runs the checks and prints
+  `forced_failure`, `root_disk_full` and `tmp_not_writable`. Append one JSON line per run to
+  `/var/log/slurm-healthcheck.log`, which only root can write, and forward that file under
+  the tag `slurm-healthcheck`. A line any user sends with `logger` is not forwarded. Add `--check-only`, which runs the checks and prints
   the JSON line on standard output. It never calls `scontrol` and never writes to syslog, so
   a probe run is never recorded as a `health.check_run`. Keep the test hook.
 - The checks give the same result run by root, as slurmd runs them, and run by `orbit-probe`:
   unique temporary names, cleanup on exit, and no read that needs root (`DECISIONS.md` D-25).
-- Logs: rsyslog on each compute node forwards the health check lines and slurmd lines to the
-  controller on 514/tcp. The controller writes them under `/var/log/remote/<host>/`.
-- Users on the controller: `orbit` (in group `adm`, no sudo) and `orbit-exec` (no sudo yet).
-  User on the compute nodes: `orbit-probe`, whose only key is a forced command that runs
-  `/usr/local/sbin/orbit-probe`.
+- Logs: rsyslog on each compute node forwards the health check file and the slurmd log to
+  the controller on 514/tcp. The controller accepts the four compute addresses only and
+  writes under `/var/log/remote/<host>/`, naming the folder from the sender's address.
+- Users on the controller: `orbit` (uid 2001, in group `adm`, no sudo) and `orbit-exec`
+  (uid 2002, no sudo yet). User on the compute nodes: `orbit-probe` (uid 2003, root-owned
+  home), whose only key is a forced command that runs `/usr/local/sbin/orbit-probe`. Only the
+  `farm-users` group may submit jobs, so ORBIT's users cannot. Root makes the probe key pair
+  and keeps the public half in `/etc/orbit`.
 - `sbin/orbit-probe`: prints one JSON object with the daemon unit state, the daemon process
   state, whether the port listens, and uptime. When asked for `health` it runs the health
   check with `--check-only`. The contract is in `sbin/README.md`.
@@ -208,9 +212,10 @@ Farm, in `farm/`:
 
 Server host, in `deploy/aws/`:
 
-- A separate Terraform root for `orbit-01`: `t3.small`, 10.20.1.20, the farm's subnet,
-  security group and key. Cloud-init installs Docker and the compose plugin. No ORBIT code
-  runs there yet.
+- A separate Terraform root for `orbit-01`: `t3.small`, 10.20.1.20, the farm's subnet and key,
+  and a security group of its own: 8080 from the controller only, 22 from the operator's /32.
+  It is not a member of the farm's group, so it has no path into the cell (D-15, D-27).
+  Cloud-init installs Docker and the compose plugin. No ORBIT code runs there yet.
 - Make targets: `farm-plan`, `farm-up`, `farm-down`, `server-plan`, `server-up`,
   `server-down`, `lab-stop`, `lab-start`, `lab-status`, `tunnel`.
 
@@ -236,10 +241,14 @@ Acceptance:
   change.
 - As `orbit` and as `orbit-exec`, `scontrol update nodename=compute-01 state=resume` fails.
   Record the exact error text.
+- As `orbit` and as `orbit-exec`, `sbatch` and `srun` are refused. A job is a scheduler write.
+  Record the exact error text. `id orbit`, `id orbit-exec` and `id orbit-probe` show uids
+  2001, 2002 and 2003 on every host where the user exists.
 - As `orbit`, the probe key returns the probe JSON from every node and cannot run anything
   else. Try `ssh ... orbit-probe@compute-01 id` and record what happens.
-- `orbit-01` answers the controller on port 8080 with a test listener, and the security
-  group has no rule that opens 8080 to the internet.
+- `orbit-01` answers the controller on port 8080 with a test listener, and its security
+  group has no rule that opens 8080 to the internet. From `orbit-01`, the controller's 22,
+  6817 and 514 and a compute node's 22 and 6818 do not answer.
 - A nightly stop and a morning start bring the cluster back with no hand fixes.
 - On a healthy node and under each of the three health faults, the check gives the same
   result as root and as `orbit-probe`. A probe run leaves nothing behind: the next real run

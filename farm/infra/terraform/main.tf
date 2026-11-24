@@ -106,14 +106,42 @@ resource "aws_key_pair" "slurm" {
 
 # ---------------------------------------------------------------------------
 # Instances. Static private IPs so /etc/hosts is stable and predictable.
-# user_data runs once at first boot to set the hostname and populate /etc/hosts
-# so nodes can resolve each other by short name (controller/compute-01/02).
+# One map names every host. The instances and /etc/hosts are both built from it.
 # ---------------------------------------------------------------------------
+locals {
+  controller = { name = "controller", ip = "10.20.1.10" }
+
+  compute = {
+    "compute-01" = "10.20.1.11"
+    "compute-02" = "10.20.1.12"
+    "compute-03" = "10.20.1.13"
+    "compute-04" = "10.20.1.14"
+  }
+
+  hosts = merge({ (local.controller.name) = local.controller.ip }, local.compute)
+
+  # Lines for /etc/hosts, one per host, in a fixed order.
+  hosts_lines = join("\n", [for name in sort(keys(local.hosts)) : "${local.hosts[name]} ${name}"])
+
+  # The bootstrap templates take hostnames, addresses and these files from the
+  # repository, and nothing else. No secret ever goes into user data (D-22).
+  # tests/test_farm.py holds the list of allowed inputs.
+  farm_dir        = "${path.module}/../.."
+  slurm_conf      = trimsuffix(file("${local.farm_dir}/config/slurm.conf"), "\n")
+  cgroup_conf     = trimsuffix(file("${local.farm_dir}/config/cgroup.conf"), "\n")
+  slurmdbd_conf   = trimsuffix(file("${local.farm_dir}/config/slurmdbd.conf"), "\n")
+  mariadb_cnf     = trimsuffix(file("${local.farm_dir}/config/mariadb-farm.cnf"), "\n")
+  rsyslog_remote  = trimsuffix(file("${local.farm_dir}/config/rsyslog-remote.conf"), "\n")
+  rsyslog_forward = trimsuffix(file("${local.farm_dir}/config/rsyslog-forward.conf"), "\n")
+  orbit_probe     = trimsuffix(file("${local.farm_dir}/../sbin/orbit-probe"), "\n")
+  healthcheck     = trimsuffix(file("${local.farm_dir}/scripts/slurm-healthcheck.sh"), "\n")
+}
+
 resource "aws_instance" "controller" {
   ami                         = data.aws_ssm_parameter.ubuntu_2404.value
   instance_type               = var.controller_instance_type
   subnet_id                   = aws_subnet.public.id
-  private_ip                  = "10.20.1.10"
+  private_ip                  = local.controller.ip
   associate_public_ip_address = true
   key_name                    = aws_key_pair.slurm.key_name
   vpc_security_group_ids      = [aws_security_group.slurm.id]
@@ -122,22 +150,32 @@ resource "aws_instance" "controller" {
     http_tokens = "required" # enforce IMDSv2 (blocks a class of SSRF creds theft)
   }
 
+  # slurmctld, slurmdbd, MariaDB and the forwarded logs of four nodes live here.
   root_block_device {
     volume_type = "gp3"
-    volume_size = 8
+    volume_size = 20
     encrypted   = true
   }
 
-  user_data = <<-EOF
-    #!/bin/bash
-    set -eux
-    hostnamectl set-hostname controller
-    cat >> /etc/hosts <<'HOSTS'
-    10.20.1.10 controller
-    10.20.1.11 compute-01
-    10.20.1.12 compute-02
-    HOSTS
-  EOF
+  # A changed bootstrap rebuilds the host. Nothing is fixed on a node by hand.
+  # User data is gzipped because EC2 caps it at 16 KB and the compute bootstrap is close
+  # to that. cloud-init unpacks it. tests/test_farm.py checks the compressed size.
+  user_data_replace_on_change = true
+  user_data_base64 = base64gzip(templatefile("${local.farm_dir}/bootstrap/controller.sh.tftpl", {
+    hostname       = local.controller.name
+    hosts_lines    = local.hosts_lines
+    slurm_conf     = local.slurm_conf
+    cgroup_conf    = local.cgroup_conf
+    slurmdbd_conf  = local.slurmdbd_conf
+    mariadb_cnf    = local.mariadb_cnf
+    rsyslog_remote = local.rsyslog_remote
+  }))
+
+  # The AMI lookup follows Canonical's newest image. Without this, every new image
+  # would plan to replace the whole cluster.
+  lifecycle {
+    ignore_changes = [ami]
+  }
 
   tags = {
     Name = "slurm-controller"
@@ -146,10 +184,7 @@ resource "aws_instance" "controller" {
 }
 
 resource "aws_instance" "compute" {
-  for_each = {
-    "compute-01" = "10.20.1.11"
-    "compute-02" = "10.20.1.12"
-  }
+  for_each = local.compute
 
   ami                         = data.aws_ssm_parameter.ubuntu_2404.value
   instance_type               = var.compute_instance_type
@@ -169,16 +204,20 @@ resource "aws_instance" "compute" {
     encrypted   = true
   }
 
-  user_data = <<-EOF
-    #!/bin/bash
-    set -eux
-    hostnamectl set-hostname ${each.key}
-    cat >> /etc/hosts <<'HOSTS'
-    10.20.1.10 controller
-    10.20.1.11 compute-01
-    10.20.1.12 compute-02
-    HOSTS
-  EOF
+  user_data_replace_on_change = true
+  user_data_base64 = base64gzip(templatefile("${local.farm_dir}/bootstrap/compute.sh.tftpl", {
+    hostname        = each.key
+    hosts_lines     = local.hosts_lines
+    slurm_conf      = local.slurm_conf
+    cgroup_conf     = local.cgroup_conf
+    healthcheck     = local.healthcheck
+    rsyslog_forward = local.rsyslog_forward
+    orbit_probe     = local.orbit_probe
+  }))
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
 
   tags = {
     Name = each.key

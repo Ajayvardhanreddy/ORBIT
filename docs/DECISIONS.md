@@ -75,8 +75,9 @@ rebuild awkward.
 ## D-06. Plain HTTP with bearer tokens inside the lab network
 
 **Decision.** In the lab, agents and executors talk to the server over HTTP inside the VPC.
-The security group allows traffic only between its own members, and the server port is never
-public.
+The farm's security group allows traffic only between its own members. The server host has
+a group of its own that admits 8080 from the controller only (D-27), and the server port is
+never public.
 
 **Why.** It is a lab shortcut that keeps Day 2 about evidence. It is stated wherever the
 transport is described.
@@ -368,3 +369,22 @@ fooled.
   of JSON, parsed by root before the signature is checked.
 
 **Reopen if.** A scheduler needs input larger than the limits allow.
+
+## D-27. The server host has its own security group
+
+**Decision.** `orbit-01` sits in the farm's subnet with a security group of its own. It
+admits 8080 from the controller and 22 from the operator's /32. It is not a member of the
+farm's group, which admits only its members. The controller's rsyslog accepts the four
+compute addresses only.
+
+**Why.** Revision 4's Day 1 put `orbit-01` in the farm's group, whose rule allows every port
+between members. That gave the server a network path to sshd, slurmctld, slurmd and the
+log receiver on every farm host, and gave every batch job a path to the server. D-15 says a
+server compromise gives no network foothold in the farm, and the safety rules say the
+server never holds a network path into a cell. The Day 1 safety review found the conflict.
+
+**Considered.** Keeping the shared group and writing an exception into D-06 and D-15. It
+costs nothing to build, and it would have weakened the one promise D-15 makes.
+
+**Reopen if.** The server needs to reach a cell for a reason no outbound connection from
+the cell can serve.

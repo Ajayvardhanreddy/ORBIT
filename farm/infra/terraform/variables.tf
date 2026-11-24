@@ -27,9 +27,9 @@ variable "public_key_path" {
 }
 
 variable "controller_instance_type" {
-  description = "EC2 type for the controller (keep small for cost)"
+  description = "EC2 type for the controller. It needs 2 GB for slurmctld, slurmdbd and MariaDB."
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
 }
 
 variable "compute_instance_type" {

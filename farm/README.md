@@ -4,9 +4,13 @@ A multi-node **batch scheduling and cluster reliability platform** on AWS, with 
 workloads for resource contention, parameter sweeps, dependency pipelines, and node
 failure/recovery. Provisioned with Terraform, authenticated with MUNGE, isolated with cgroups.
 
-Three-node learning deployment — built to operate, deliberately break, and recover a real
-scheduler the way an HPC/EDA infrastructure team runs a compute farm. Where a design choice
-differs from production, this README says so explicitly.
+A five-host lab: one controller and four compute nodes. It was built to operate,
+deliberately break, and recover a real scheduler the way an HPC/EDA infrastructure team runs a
+compute farm. Where a design choice differs from production, this README says so explicitly.
+
+Since 2026-11-24 this folder lives inside ORBIT and is rebuilt by its Day 1 plan. One command,
+`make farm-up` from the repository root, builds the cluster with no manual steps. The three-node
+results further down were seen on the earlier lab and are marked as such.
 
 **Stack:** AWS (VPC/EC2) · Terraform · Ubuntu 24.04 · SLURM 23.11 · MUNGE · cgroups v2 · Bash
 
@@ -34,11 +38,18 @@ differs from production, this README says so explicitly.
 
 ## What it does
 
-- **Infrastructure as code** — one `terraform apply` builds the VPC, subnet, internet gateway,
-  route table, a least-open security group, an SSH key pair, and three EC2 instances (13 resources).
+- **Infrastructure as code**: one `terraform apply` builds the VPC, subnet, internet gateway,
+  route table, a least-open security group, an SSH key pair, and five EC2 instances. Cloud-init
+  then installs and configures MUNGE, Slurm, accounting and log forwarding on each host.
+- **No secret at boot**: user data carries only hostnames, addresses and repository files. The
+  controller makes the MUNGE key itself, and `scripts/distribute-secrets.sh` copies it to the
+  compute nodes over SSH. See ORBIT's `docs/DECISIONS.md`, D-22.
 - **Cluster authentication** — MUNGE gives every node a shared secret so SLURM RPCs are mutually
   trusted without a central auth server.
-- **Batch scheduling** — CPU/memory-aware placement via `select/cons_tres`, with an `eda` partition.
+- **Batch scheduling**: CPU and memory aware placement via `select/cons_tres`, with an `eda`
+  partition (compute-01 and 02, the default) and a `himem` partition (compute-03 and 04).
+- **Accounting**: slurmdbd with MariaDB on the controller, so `sacct` works. The database user
+  is authenticated by `unix_socket`, so no database password exists.
 - **Resource isolation** — cgroups enforce each job's CPU/memory allocation at the kernel level.
 - **EDA-style workloads** — parameter sweeps (job arrays), multi-stage pipelines (job dependencies),
   and resource-contention scenarios that mirror simulation regressions and synth→timing→verify flows.
@@ -63,17 +74,16 @@ flowchart TB
       subgraph VPC["VPC 10.20.0.0/16"]
         IGW["Internet Gateway"]
         subgraph SUB["Public subnet 10.20.1.0/24"]
-          CTL["controller · 10.20.1.10<br/>slurmctld + MUNGE<br/>CONTROL PLANE: scheduler & cluster state"]
-          N1["compute-01 · 10.20.1.11<br/>slurmd + MUNGE + cgroups"]
-          N2["compute-02 · 10.20.1.12<br/>slurmd + MUNGE + cgroups"]
+          CTL["controller · 10.20.1.10<br/>slurmctld + slurmdbd + MariaDB + MUNGE<br/>CONTROL PLANE: scheduler & cluster state"]
+          N1["compute-01 to 04 · 10.20.1.11 to .14<br/>slurmd + MUNGE + cgroups + health check"]
         end
       end
     end
 
-    TF -->|"provision 13 resources"| VPC
-    CLI -->|"SSH :22 — my IP /32 only"| CTL
+    TF -->|"provision"| VPC
+    CLI -->|"SSH :22, my IP /32 only"| CTL
     CTL <-->|"MUNGE-auth RPC + heartbeat"| N1
-    CTL <-->|"MUNGE-auth RPC + heartbeat"| N2
+    N1 -->|"rsyslog :514"| CTL
     SUB --- IGW
 ```
 
@@ -121,7 +131,7 @@ doesn't synchronously poll every machine, which keeps this pattern viable as the
 ```mermaid
 flowchart LR
     A["slurmd runs HealthCheckProgram<br/>every 30s — on the node itself"] -->|exit 0| B["healthy · stays idle"]
-    A -->|"fault detected"| C["scontrol update State=DRAIN<br/>reason = healthcheck:..."]
+    A -->|"fault detected"| C["scontrol update State=DRAIN<br/>reason = [HC] check name"]
     C --> D["scheduler places<br/>NO new work here<br/>(running jobs not evicted)"]
     D --> E["operator repairs & verifies"]
     E --> F["manual RESUME<br/>(deliberately NOT automatic)"]
@@ -143,7 +153,8 @@ consecutive healthy checks, remediation, and sometimes human approval.
 
 ## What I built & tested
 
-Every scenario below was run on the live cluster and its behavior observed and explained.
+Every scenario below was run on the earlier three-node cluster and its behavior observed and
+explained. ORBIT's Day 1 re-runs them on the four-node lab.
 
 | Capability | Trigger | Observed result |
 |---|---|---|
@@ -212,6 +223,15 @@ main-vs-backfill scheduler split and an empty association manager, using logs ra
 **Prerequisites:** an AWS account + CLI credentials, Terraform ≥ 1.7, and an SSH key
 (`ssh-keygen -t ed25519 -f ~/.ssh/slurm-lab`).
 
+From the ORBIT repository root, after writing `infra/terraform/terraform.tfvars`:
+
+```bash
+make farm-plan   # review what Terraform would build
+make farm-up     # terraform apply (it asks), then scripts/distribute-secrets.sh
+```
+
+The steps below are how the earlier lab was built by hand. They are kept as a record.
+
 ```bash
 # 1. provision the infrastructure
 cd infra/terraform
@@ -266,10 +286,10 @@ cd infra/terraform && terraform destroy
   time, never stored in the repo.
 - `update-ssh-ip.sh` shows a plan and waits for confirmation — it never `-auto-approve`s an infra change.
 
-**Cost (us-east-1, approximate)** — 3× `t3.micro` ≈ **$0.031/hr** compute, plus **~$0.015/hr** for
-three public IPv4 addresses (AWS bills ~$0.005/hr each since Feb 2024), plus EBS (~$2/mo for three
-8 GB gp3 volumes). So ≈ **$0.05/hr while running**; **stopped** ≈ **~$2/mo** (compute and public-IP
-charges drop, EBS remains). No NAT gateway, EFS/FSx, GPU, or multi-AZ. `terraform destroy` when done.
+**Cost (us-east-1, estimate from list prices)**: one `t3.small` controller, four `t3.micro`
+compute nodes and five public IPv4 addresses come to about $0.09 per hour while running. Stopped,
+only the disks are billed. ORBIT's `docs/BUILD_PLAN.md` section 7 has the full table. No NAT
+gateway, EFS/FSx, GPU, or multi-AZ. `make farm-down` when done.
 
 ---
 
@@ -282,10 +302,10 @@ This cluster is deliberately minimal. A production EDA/HPC farm would add:
 | Name resolution | `/etc/hosts` (3 lines) | DNS + IPAM + config management |
 | Controller | single `slurmctld` | primary + backup `slurmctld`, durable state |
 | Access | public IPs, SSH from my IP | private compute, bastion / SSM Session Manager |
-| Accounting | none | `slurmdbd` + database (`sacct`, fair-share, chargeback) |
+| Accounting | `slurmdbd` + MariaDB on the controller, no enforcement | HA `slurmdbd` + database (`sacct`, fair-share, chargeback) |
 | Storage | node-local disk | shared FS (NFS/Lustre/GPFS/FSx) for tools + design data |
-| Nodes | 2× identical `t3.micro` | heterogeneous CPU/high-mem/GPU partitions, at scale |
-| Provisioning | Terraform + manual cluster config | Terraform + Ansible/baked images, autoscaling, node lifecycle automation |
+| Nodes | 4× identical `t3.micro` in two partitions | heterogeneous CPU/high-mem/GPU partitions, at scale |
+| Provisioning | Terraform + cloud-init, secrets relayed over SSH | Terraform + Ansible/baked images, autoscaling, node lifecycle automation |
 | Terraform state | local file, git-ignored | remote encrypted backend (e.g. S3 + DynamoDB lock, or TF Cloud) with locking + access control |
 | Observability | `sinfo`/`squeue`/logs | Prometheus/Grafana, centralized logging, health dashboards |
 

@@ -1,0 +1,88 @@
+#!/bin/bash
+# Compute node bootstrap, rendered by Terraform's templatefile() into EC2 user data.
+#
+# Every input is a hostname, an address or a file from the repository. Never a secret
+# (docs/DECISIONS.md D-22). This node gets the MUNGE key later, from
+# farm/scripts/distribute-secrets.sh, which also starts munge and slurmd. Until then
+# neither runs.
+set -euo pipefail
+
+log() { echo "farm-bootstrap: $*"; }
+
+log "setting hostname ${hostname}"
+hostnamectl set-hostname "${hostname}"
+# Without this, cloud-init sets the hostname back from instance metadata on the next boot.
+cat > /etc/cloud/cloud.cfg.d/90-farm-hostname.cfg <<'CFG_EOF'
+preserve_hostname: true
+manage_etc_hosts: false
+CFG_EOF
+sed -i '/^# farm hosts begin$/,/^# farm hosts end$/d' /etc/hosts
+cat >> /etc/hosts <<'HOSTS_EOF'
+# farm hosts begin
+${hosts_lines}
+# farm hosts end
+HOSTS_EOF
+
+log "installing packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -y -q munge slurmd slurm-client
+
+# The package may start munge with a key it made here. That key is wrong for this
+# cluster, so it is removed. munge stays down until the controller's key arrives.
+log "stopping munge and slurmd until the cluster key arrives"
+systemctl stop slurmd munge
+rm -f /etc/munge/munge.key
+
+log "writing the Slurm configuration and the health check"
+install -d -m 0755 /etc/slurm
+cat > /etc/slurm/slurm.conf <<'SLURM_CONF_EOF'
+${slurm_conf}
+SLURM_CONF_EOF
+cat > /etc/slurm/cgroup.conf <<'CGROUP_CONF_EOF'
+${cgroup_conf}
+CGROUP_CONF_EOF
+chmod 0644 /etc/slurm/slurm.conf /etc/slurm/cgroup.conf
+install -d -m 0755 /var/spool/slurmd /var/log/slurm
+cat > /usr/local/sbin/slurm-healthcheck.sh <<'HEALTHCHECK_EOF'
+${healthcheck}
+HEALTHCHECK_EOF
+chown root:root /usr/local/sbin/slurm-healthcheck.sh
+chmod 0755 /usr/local/sbin/slurm-healthcheck.sh
+
+# orbit-probe answers the agent's probe key with one fixed script. The key itself, with
+# its forced command, is installed by farm/scripts/distribute-secrets.sh. Its home and
+# .ssh folder are root's, so the probe user cannot change its own key or its options.
+# uid 2003 is used by no user on the controller (see the controller bootstrap).
+log "adding the orbit-probe user and the probe script"
+if ! id orbit-probe >/dev/null 2>&1; then
+    groupadd --gid 2003 orbit-probe
+    useradd --uid 2003 --gid 2003 --create-home --shell /bin/sh orbit-probe
+fi
+chown root:root /home/orbit-probe
+chmod 0755 /home/orbit-probe
+install -d -o root -g root -m 0755 /home/orbit-probe/.ssh
+cat > /usr/local/sbin/orbit-probe <<'ORBIT_PROBE_EOF'
+${orbit_probe}
+ORBIT_PROBE_EOF
+chown root:root /usr/local/sbin/orbit-probe
+chmod 0755 /usr/local/sbin/orbit-probe
+
+log "forwarding the health check and slurmd lines to the controller"
+# Both files are root's and readable by group adm, which rsyslog's user is in. No other user
+# can write a line that gets forwarded. slurmd appends to its file and keeps the mode.
+for log_file in /var/log/slurm-healthcheck.log /var/log/slurm/slurmd.log; do
+    touch "$log_file"
+    chown root:adm "$log_file"
+    chmod 0640 "$log_file"
+done
+cat > /etc/rsyslog.d/60-farm-forward.conf <<'RSYSLOG_FORWARD_EOF'
+${rsyslog_forward}
+RSYSLOG_FORWARD_EOF
+chmod 0644 /etc/rsyslog.d/60-farm-forward.conf
+systemctl restart rsyslog
+
+# Enabled, not started. After the key arrives, both start on every boot.
+systemctl enable munge slurmd
+
+log "done, waiting for the MUNGE key"

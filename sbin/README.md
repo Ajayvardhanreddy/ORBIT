@@ -1,7 +1,8 @@
 # sbin: the two files that run with privilege or on a node
 
-Neither file exists yet. This is the contract each one is built to. `orbit-probe` arrives on
-Day 1 and `orbit-run` on Day 6 of [`docs/BUILD_PLAN.md`](../docs/BUILD_PLAN.md).
+This is the contract each file is built to. `orbit-probe` was built on Day 1 and is tested
+by `tests/test_orbit_probe.py`. It has not run on the lab yet. `orbit-run` is not built yet.
+It arrives on Day 6 of [`docs/BUILD_PLAN.md`](../docs/BUILD_PLAN.md).
 
 Both are single files that use the Python standard library only and import nothing from
 `src/`. A person must be able to read each one in a sitting.
@@ -143,7 +144,7 @@ The `orbit-probe` user's only key is installed with a forced command, so the key
 this file and nothing else:
 
 ```
-command="/usr/local/sbin/orbit-probe",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA...
+restrict,command="/usr/local/sbin/orbit-probe" ssh-ed25519 AAAA...
 ```
 
 ### Call

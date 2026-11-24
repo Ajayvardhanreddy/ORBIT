@@ -2,7 +2,7 @@
 # Format: count<TAB>path. A listed file may hold that many or fewer. See farm/ORIGIN.md.
 # Lower a number when you clean a file up. Never raise one.
 2	farm/.gitignore
-31	farm/README.md
+26	farm/README.md
 1	farm/config/cgroup.conf
 2	farm/config/slurm.conf
 70	farm/docs/PRODUCTION_SCALE_ARCHITECTURE.md

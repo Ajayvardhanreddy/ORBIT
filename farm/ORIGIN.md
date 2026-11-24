@@ -7,7 +7,7 @@
 | Source | `github.com/Ajayvardhanreddy/distributed-workload-platform-slurm` |
 | Commit | `aff321b` |
 | Copied on | 2026-11-22 |
-| Changes since the copy | None, apart from this file |
+| Changes since the copy | Day 1 of `docs/BUILD_PLAN.md`, from 2026-11-24: four compute nodes, cloud-init bootstrap, accounting, the health check rewrite, log forwarding, ORBIT's users, the secrets relay. The old `.github/workflows/ci.yml` was removed. |
 
 The original repository is not changed by this project. See `docs/DECISIONS.md`, D-05.
 
@@ -22,8 +22,8 @@ update the last row of the table above to say so.
 
 - The farm's own README still describes the three-node lab with manual setup. Day 1 updates
   the sections that stop being true.
-- `farm/.github/workflows/ci.yml` does not run from a subfolder. Its jobs were moved into the
-  repository's `.github/workflows/ci.yml`. Remove the old file during Day 1.
+- `farm/.github/workflows/ci.yml` did not run from a subfolder. Its jobs live in the
+  repository's `.github/workflows/ci.yml`, and the old file was removed on Day 1.
 - `farm/.gitignore` still applies inside this folder. It keeps Terraform state, tfvars and
   keys out of version control.
 - The copied files contain em dashes. They are listed in `scripts/text_allowlist.tsv` with
