@@ -1,0 +1,56 @@
+#!/bin/bash
+# Compute node bootstrap, rendered by Terraform's templatefile() into EC2 user data.
+#
+# Every input is a hostname, an address or a file from the repository. Never a secret
+# (docs/DECISIONS.md D-22). This node gets the MUNGE key later, from
+# farm/scripts/distribute-secrets.sh, which also starts munge and slurmd. Until then
+# neither runs.
+set -euo pipefail
+
+log() { echo "farm-bootstrap: $*"; }
+
+log "setting hostname ${hostname}"
+hostnamectl set-hostname "${hostname}"
+# Without this, cloud-init sets the hostname back from instance metadata on the next boot.
+cat > /etc/cloud/cloud.cfg.d/90-farm-hostname.cfg <<'CFG_EOF'
+preserve_hostname: true
+manage_etc_hosts: false
+CFG_EOF
+sed -i '/^# farm hosts begin$/,/^# farm hosts end$/d' /etc/hosts
+cat >> /etc/hosts <<'HOSTS_EOF'
+# farm hosts begin
+${hosts_lines}
+# farm hosts end
+HOSTS_EOF
+
+log "installing packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -y -q munge slurmd slurm-client
+
+# The package may start munge with a key it made here. That key is wrong for this
+# cluster, so it is removed. munge stays down until the controller's key arrives.
+log "stopping munge and slurmd until the cluster key arrives"
+systemctl stop slurmd munge
+rm -f /etc/munge/munge.key
+
+log "writing the Slurm configuration and the health check"
+install -d -m 0755 /etc/slurm
+cat > /etc/slurm/slurm.conf <<'SLURM_CONF_EOF'
+${slurm_conf}
+SLURM_CONF_EOF
+cat > /etc/slurm/cgroup.conf <<'CGROUP_CONF_EOF'
+${cgroup_conf}
+CGROUP_CONF_EOF
+chmod 0644 /etc/slurm/slurm.conf /etc/slurm/cgroup.conf
+install -d -m 0755 /var/spool/slurmd /var/log/slurm
+cat > /usr/local/sbin/slurm-healthcheck.sh <<'HEALTHCHECK_EOF'
+${healthcheck}
+HEALTHCHECK_EOF
+chown root:root /usr/local/sbin/slurm-healthcheck.sh
+chmod 0755 /usr/local/sbin/slurm-healthcheck.sh
+
+# Enabled, not started. After the key arrives, both start on every boot.
+systemctl enable munge slurmd
+
+log "done, waiting for the MUNGE key"

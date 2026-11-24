@@ -1,0 +1,60 @@
+#!/bin/bash
+# Controller bootstrap, rendered by Terraform's templatefile() into EC2 user data.
+#
+# Every input is a hostname, an address or a file from the repository. Never a secret:
+# any local user can read user data through IMDS (docs/DECISIONS.md D-22). The secrets
+# this host needs are generated here, at first boot.
+#
+# No `set -x` anywhere in this file. It creates the MUNGE key, and a traced shell would
+# copy the commands around it into the cloud-init log, which group adm can read.
+set -euo pipefail
+
+log() { echo "farm-bootstrap: $*"; }
+
+log "setting hostname ${hostname}"
+hostnamectl set-hostname "${hostname}"
+# Without this, cloud-init sets the hostname back from instance metadata on the next boot.
+cat > /etc/cloud/cloud.cfg.d/90-farm-hostname.cfg <<'CFG_EOF'
+preserve_hostname: true
+manage_etc_hosts: false
+CFG_EOF
+sed -i '/^# farm hosts begin$/,/^# farm hosts end$/d' /etc/hosts
+cat >> /etc/hosts <<'HOSTS_EOF'
+# farm hosts begin
+${hosts_lines}
+# farm hosts end
+HOSTS_EOF
+
+log "installing packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -y -q munge slurmctld slurm-client
+
+log "writing the Slurm configuration"
+install -d -m 0755 /etc/slurm
+cat > /etc/slurm/slurm.conf <<'SLURM_CONF_EOF'
+${slurm_conf}
+SLURM_CONF_EOF
+cat > /etc/slurm/cgroup.conf <<'CGROUP_CONF_EOF'
+${cgroup_conf}
+CGROUP_CONF_EOF
+chmod 0644 /etc/slurm/slurm.conf /etc/slurm/cgroup.conf
+install -d -o slurm -g slurm -m 0755 /var/spool/slurmctld /var/log/slurm
+
+# The MUNGE key is made on this host and never leaves it except through
+# farm/scripts/distribute-secrets.sh, which copies it over SSH on standard input.
+# The package may already have made one at install time. Either way it was made here.
+log "making sure the MUNGE key exists"
+systemctl stop munge
+if [ ! -s /etc/munge/munge.key ]; then
+    mungekey --create --keyfile=/etc/munge/munge.key
+fi
+chown munge:munge /etc/munge/munge.key
+chmod 0400 /etc/munge/munge.key
+
+log "starting munge and slurmctld"
+systemctl enable munge slurmctld
+systemctl restart munge
+systemctl restart slurmctld
+
+log "done"
