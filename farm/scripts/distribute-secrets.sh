@@ -26,10 +26,10 @@ TERRAFORM_DIR=infra/terraform
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/slurm-lab}"
 KNOWN_HOSTS="${XDG_STATE_HOME:-$HOME/.local/state}/orbit/farm_known_hosts"
 MUNGE_KEY=/etc/munge/munge.key
-PROBE_PUBLIC_KEY=/var/lib/orbit-agent/probe_key.pub
+PROBE_PUBLIC_KEY=/etc/orbit/probe_key.pub
 PROBE_AUTHORIZED_KEYS=/home/orbit-probe/.ssh/authorized_keys
 ORBIT_KNOWN_HOSTS=/var/lib/orbit-agent/known_hosts
-PROBE_OPTIONS='command="/usr/local/sbin/orbit-probe",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty'
+PROBE_OPTIONS='restrict,command="/usr/local/sbin/orbit-probe"'
 CLOUD_INIT_WAIT_S=900
 
 forget_hosts=no
@@ -107,9 +107,14 @@ controller_hash="$(key_hash "$controller")"
 [ ${#controller_hash} -eq 64 ] || fail "controller: no MUNGE key at $MUNGE_KEY"
 say "controller: MUNGE key sha256 $controller_hash"
 
+# Exactly one ed25519 key and nothing else. A second line would become a second key in
+# authorized_keys, with no forced command. The comment is dropped.
 probe_key="$(on "$controller" sudo cat "$PROBE_PUBLIC_KEY")"
-[[ "$probe_key" == ssh-ed25519\ * ]] || fail "controller: no probe public key at $PROBE_PUBLIC_KEY"
-probe_line="$PROBE_OPTIONS $probe_key"
+probe_key_pattern='^(ssh-ed25519 [A-Za-z0-9+/]+={0,2})( [ -~]*)?$'
+if [[ "$probe_key" == *$'\n'* ]] || ! [[ "$probe_key" =~ $probe_key_pattern ]]; then
+    fail "controller: $PROBE_PUBLIC_KEY is not exactly one ed25519 public key"
+fi
+probe_line="$PROBE_OPTIONS ${BASH_REMATCH[1]}"
 
 orbit_known_hosts=""
 while read -r name ip; do

@@ -144,7 +144,7 @@ The `orbit-probe` user's only key is installed with a forced command, so the key
 this file and nothing else:
 
 ```
-command="/usr/local/sbin/orbit-probe",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA...
+restrict,command="/usr/local/sbin/orbit-probe" ssh-ed25519 AAAA...
 ```
 
 ### Call

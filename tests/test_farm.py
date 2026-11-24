@@ -212,3 +212,46 @@ def test_the_relay_passes_shellcheck_with_no_warnings():
         [shutil.which("shellcheck"), str(RELAY)], capture_output=True, text=True, check=False, timeout=60
     )
     assert result.returncode == 0, result.stdout
+
+
+def relay_accepts_probe_key(text: str) -> bool:
+    """Run the relay's own probe key check, copied from the script, on one candidate."""
+    source = RELAY.read_text(encoding="utf-8")
+    pattern = re.search(r"^probe_key_pattern='([^']*)'$", source, re.M)
+    assert pattern, "the relay's probe key pattern line moved"
+    check = (
+        f"probe_key_pattern='{pattern.group(1)}'\n"
+        'probe_key="$(cat)"\n'
+        'if [[ "$probe_key" == *$\'\\n\'* ]] || ! [[ "$probe_key" =~ $probe_key_pattern ]]; then exit 1; fi\n'
+        'printf "%s" "${BASH_REMATCH[1]}"\n'
+    )
+    result = subprocess.run(
+        [shutil.which("bash") or "bash", "-c", check], input=text, capture_output=True, text=True, timeout=10
+    )
+    return result.returncode == 0
+
+
+GOOD_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF+4OtvJyhpUX3j6DrDJ+8bbwTBGgxQ6zxfJ6MTUVGRJ"
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
+@pytest.mark.parametrize("text", [GOOD_KEY, GOOD_KEY + " orbit probe key"])
+def test_the_relay_accepts_one_ed25519_key(text):
+    assert relay_accepts_probe_key(text)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
+@pytest.mark.parametrize(
+    "text",
+    [
+        GOOD_KEY + "\n" + GOOD_KEY,
+        GOOD_KEY + " probe\nssh-ed25519 AAAAattacker",
+        'command="/bin/sh" ' + GOOD_KEY,
+        "ssh-rsa AAAAB3NzaC1yc2E",
+        GOOD_KEY + " comment\twith a tab",
+        "",
+    ],
+)
+def test_the_relay_refuses_anything_but_one_ed25519_key(text):
+    """A second line in the probe public key would become a key with no forced command."""
+    assert not relay_accepts_probe_key(text)

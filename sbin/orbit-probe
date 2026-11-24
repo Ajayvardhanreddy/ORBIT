@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """orbit-probe: a read-only look at one compute node, for ORBIT's agent.
 
 Installed at /usr/local/sbin/orbit-probe, owned by root, mode 0755. The orbit-probe user's
