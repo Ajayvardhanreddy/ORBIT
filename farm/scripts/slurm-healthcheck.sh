@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # Node health check. slurmd runs it as root every HealthCheckInterval (slurm.conf).
 #
-# Each run writes one JSON line to syslog under the tag slurm-healthcheck. When a check
-# fails, the node drains itself with the reason "[HC] <check>", checks joined by "; ".
+# Each run appends one JSON line to /var/log/slurm-healthcheck.log, which only root can
+# write. rsyslog forwards that file to the controller under the tag slurm-healthcheck. A
+# line sent with `logger -t slurm-healthcheck` by any other user is not forwarded, so a
+# forwarded line always comes from this script. When a check fails, the node drains itself
+# with the reason "[HC] <check>", checks joined by "; ".
 # It never resumes a node. Returning a node to service is a separate decision
 # (docs/DECISIONS.md D-19).
 #
 #   slurm-healthcheck.sh               run the checks, log the line, drain on failure
 #   slurm-healthcheck.sh --check-only  run the checks and print the line. No scontrol,
-#                                      no syslog. Used by orbit-probe.
+#                                      no log line. Used by orbit-probe.
 #
-# Root and any other user get the same result (D-25): no check reads a file that needs
-# root, and the write test uses a unique name that is removed on exit.
+# Root and orbit-probe get the same result (D-25) for every fault in the fault lab: no check
+# reads a file that needs root, and the write test uses a unique name that is removed on
+# exit. One known exception: root ignores permission bits, so a /tmp made unwritable by mode
+# alone fails only for orbit-probe. The fault lab breaks /tmp in ways that stop root too.
 #
 # Exit status: 0 when every check passes, 1 when one fails, 2 on a usage error.
 set -euo pipefail
@@ -19,8 +24,7 @@ set -euo pipefail
 FORCE_FAIL_FILE=/tmp/slurm-force-fail
 ROOT_DISK_LIMIT_PCT=90
 SCONTROL=/usr/bin/scontrol
-LOGGER=/usr/bin/logger
-TAG=slurm-healthcheck
+LOG_FILE=/var/log/slurm-healthcheck.log
 
 mode=run
 case "${1:-}" in
@@ -104,7 +108,7 @@ line="{\"node\": \"$node\", \"ok\": $ok, \"checks\": [$joined], \"action\": \"$a
 if [[ "$mode" == check_only ]]; then
     echo "$line"
 else
-    "$LOGGER" -t "$TAG" -- "$line"
+    # Drain first, so a node with a failed check is closed even if the log cannot be written.
     if [[ "$action" == drain ]]; then
         reason="[HC]"
         separator=" "
@@ -114,6 +118,7 @@ else
         done
         "$SCONTROL" update NodeName="$node" State=DRAIN Reason="$reason"
     fi
+    printf '%s\n' "$line" >>"$LOG_FILE"
 fi
 
 if [[ "$ok" == true ]]; then

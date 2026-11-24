@@ -69,6 +69,13 @@ chown root:root /usr/local/sbin/orbit-probe
 chmod 0755 /usr/local/sbin/orbit-probe
 
 log "forwarding the health check and slurmd lines to the controller"
+# Both files are root's and readable by group adm, which rsyslog's user is in. No other user
+# can write a line that gets forwarded. slurmd appends to its file and keeps the mode.
+for log_file in /var/log/slurm-healthcheck.log /var/log/slurm/slurmd.log; do
+    touch "$log_file"
+    chown root:adm "$log_file"
+    chmod 0640 "$log_file"
+done
 cat > /etc/rsyslog.d/60-farm-forward.conf <<'RSYSLOG_FORWARD_EOF'
 ${rsyslog_forward}
 RSYSLOG_FORWARD_EOF

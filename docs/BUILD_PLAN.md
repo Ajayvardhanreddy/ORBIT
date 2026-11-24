@@ -190,14 +190,16 @@ Farm, in `farm/`:
 - `slurm.conf`: nodes `compute-[01-04]`. Feature `std` on 01 and 02, `himem` on 03 and 04
   (nominal, same hardware). Partitions `eda` (01 and 02, default) and `himem` (03 and 04).
 - Health check: the reason becomes `[HC] <check>` with `; ` between checks. Check names are
-  `forced_failure`, `root_disk_full` and `tmp_not_writable`. Log one JSON line per run under
-  the syslog tag `slurm-healthcheck`. Add `--check-only`, which runs the checks and prints
+  `forced_failure`, `root_disk_full` and `tmp_not_writable`. Append one JSON line per run to
+  `/var/log/slurm-healthcheck.log`, which only root can write, and forward that file under
+  the tag `slurm-healthcheck`. A line any user sends with `logger` is not forwarded. Add `--check-only`, which runs the checks and prints
   the JSON line on standard output. It never calls `scontrol` and never writes to syslog, so
   a probe run is never recorded as a `health.check_run`. Keep the test hook.
 - The checks give the same result run by root, as slurmd runs them, and run by `orbit-probe`:
   unique temporary names, cleanup on exit, and no read that needs root (`DECISIONS.md` D-25).
-- Logs: rsyslog on each compute node forwards the health check lines and slurmd lines to the
-  controller on 514/tcp. The controller writes them under `/var/log/remote/<host>/`.
+- Logs: rsyslog on each compute node forwards the health check file and the slurmd log to
+  the controller on 514/tcp. The controller accepts the four compute addresses only and
+  writes under `/var/log/remote/<host>/`, naming the folder from the sender's address.
 - Users on the controller: `orbit` (uid 2001, in group `adm`, no sudo) and `orbit-exec`
   (uid 2002, no sudo yet). User on the compute nodes: `orbit-probe` (uid 2003, root-owned
   home), whose only key is a forced command that runs `/usr/local/sbin/orbit-probe`. Only the
