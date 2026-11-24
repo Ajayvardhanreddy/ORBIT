@@ -18,7 +18,7 @@ SSH_KEY     ?= $(HOME)/.ssh/slurm-lab
 LOCAL_PORT  ?= 8080
 
 .PHONY: help setup check lint fmt test text shell diagrams doctor examples \
-        farm-plan farm-up farm-down server-plan server-up server-down \
+        farm-plan farm-up farm-secrets farm-down server-plan server-up server-down \
         lab-status lab-start lab-stop tunnel
 
 help: ## List the targets
@@ -73,8 +73,12 @@ examples: ## Rewrite examples/approval.f1v1.json after changing examples/plan.f1
 farm-plan: ## Show what Terraform would change on the farm
 	terraform -chdir=$(FARM_TF) plan
 
-farm-up: ## Build or update the farm. Terraform shows the plan and asks.
+farm-up: ## Build or update the farm, then relay its secrets. Terraform shows the plan and asks.
 	terraform -chdir=$(FARM_TF) apply
+	SSH_KEY=$(SSH_KEY) farm/scripts/distribute-secrets.sh
+
+farm-secrets: ## Copy the MUNGE key and probe key to the compute nodes again. Changes no cloud resource.
+	SSH_KEY=$(SSH_KEY) farm/scripts/distribute-secrets.sh
 
 farm-down: ## Destroy the farm. Terraform asks.
 	terraform -chdir=$(FARM_TF) destroy

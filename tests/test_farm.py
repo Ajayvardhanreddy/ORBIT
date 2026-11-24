@@ -186,3 +186,29 @@ def test_rendered_bootstrap_passes_shellcheck(template, hostname, tmp_path):
         [shutil.which("shellcheck"), str(script)], capture_output=True, text=True, check=False, timeout=60
     )
     assert result.returncode == 0, result.stdout
+
+
+RELAY = FARM / "scripts" / "distribute-secrets.sh"
+
+
+def test_the_relay_never_traces_its_shell():
+    assert not TRACED_SHELL.search(RELAY.read_text(encoding="utf-8"))
+
+
+def test_the_relay_reads_the_munge_key_only_into_a_pipe():
+    """The key may pass from one SSH session to the other. It must never be held in a shell
+    variable, written on the laptop, or printed. Its hash may be."""
+    lines = RELAY.read_text(encoding="utf-8").splitlines()
+    reads = [line for line in lines if re.search(r'\bcat\s+"?\$MUNGE_KEY"?(\s|$)', line)]
+    assert reads == ['        on "$controller" sudo cat "$MUNGE_KEY" |']
+    for line in lines:
+        if "$MUNGE_KEY" in line and "=" in line.split("$MUNGE_KEY")[0] and "$(" in line:
+            assert "sha256sum" in line, line
+
+
+@pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck is not installed")
+def test_the_relay_passes_shellcheck_with_no_warnings():
+    result = subprocess.run(
+        [shutil.which("shellcheck"), str(RELAY)], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert result.returncode == 0, result.stdout
