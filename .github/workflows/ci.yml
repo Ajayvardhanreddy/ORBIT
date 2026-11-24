@@ -42,11 +42,13 @@ jobs:
         run: shellcheck --external-sources lab/faults/lib.sh lab/faults/*/*.sh
       - name: farm scripts copied from the original lab, errors only
         run: shellcheck --severity=error farm/scripts/*.sh
+      - name: server host bootstrap, every warning counts
+        run: shellcheck deploy/aws/bootstrap.sh
       - name: bash syntax of the job scripts
         run: for f in farm/jobs/*.sbatch; do bash -n "$f"; done
 
   terraform:
-    name: terraform fmt and validate (farm)
+    name: terraform fmt and validate (farm and server host)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -62,3 +64,9 @@ jobs:
         run: terraform init -backend=false
       - name: validate
         run: terraform validate
+      - name: server host, fmt check
+        working-directory: deploy/aws
+        run: terraform fmt -check
+      - name: server host, init and validate
+        working-directory: deploy/aws
+        run: terraform init -backend=false && terraform validate

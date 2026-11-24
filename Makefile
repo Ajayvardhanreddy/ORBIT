@@ -16,6 +16,10 @@ SERVER_TF   := deploy/aws
 PROJECT_TAG ?= slurm-eda-lab
 SSH_KEY     ?= $(HOME)/.ssh/slurm-lab
 LOCAL_PORT  ?= 8080
+# deploy/aws joins the farm's network. Its ids are read from the farm's outputs each time.
+SERVER_VARS  = -var subnet_id=$$(terraform -chdir=$(FARM_TF) output -raw subnet_id) \
+               -var security_group_id=$$(terraform -chdir=$(FARM_TF) output -raw security_group_id) \
+               -var key_name=$$(terraform -chdir=$(FARM_TF) output -raw key_name)
 
 .PHONY: help setup check lint fmt test text shell diagrams doctor examples \
         farm-plan farm-up farm-secrets farm-down server-plan server-up server-down \
@@ -83,17 +87,14 @@ farm-secrets: ## Copy the MUNGE key and probe key to the compute nodes again. Ch
 farm-down: ## Destroy the farm. Terraform asks.
 	terraform -chdir=$(FARM_TF) destroy
 
-server-plan: ## Show what Terraform would change on the server host (from Day 1)
-	@test -f $(SERVER_TF)/main.tf || { echo "$(SERVER_TF) is not built yet. It arrives on Day 1."; exit 1; }
-	terraform -chdir=$(SERVER_TF) plan
+server-plan: ## Show what Terraform would change on the server host. Needs the farm up.
+	terraform -chdir=$(SERVER_TF) plan $(SERVER_VARS)
 
-server-up: ## Build or update the server host. Terraform asks. (from Day 1)
-	@test -f $(SERVER_TF)/main.tf || { echo "$(SERVER_TF) is not built yet. It arrives on Day 1."; exit 1; }
-	terraform -chdir=$(SERVER_TF) apply
+server-up: ## Build or update the server host. Needs the farm up. Terraform asks.
+	terraform -chdir=$(SERVER_TF) apply $(SERVER_VARS)
 
-server-down: ## Destroy the server host and its evidence database. Terraform asks. (from Day 1)
-	@test -f $(SERVER_TF)/main.tf || { echo "$(SERVER_TF) is not built yet. It arrives on Day 1."; exit 1; }
-	terraform -chdir=$(SERVER_TF) destroy
+server-down: ## Destroy the server host and its evidence database. Terraform asks.
+	terraform -chdir=$(SERVER_TF) destroy $(SERVER_VARS)
 
 lab-status: ## List every lab instance with its state and addresses
 	aws ec2 describe-instances \
@@ -115,6 +116,5 @@ lab-start: ## Start every stopped lab instance. Public addresses change, so refr
 	if [ -n "$$ids" ]; then aws ec2 start-instances --instance-ids $$ids --output table; \
 	else echo "No lab instance is stopped."; fi
 
-tunnel: ## Forward localhost:8080 to orbit-server over SSH. Leave it running in its own terminal. (from Day 1)
-	@test -f $(SERVER_TF)/main.tf || { echo "$(SERVER_TF) is not built yet. It arrives on Day 1."; exit 1; }
+tunnel: ## Forward localhost:8080 to orbit-server over SSH. Leave it running in its own terminal.
 	ssh -i $(SSH_KEY) -N -L $(LOCAL_PORT):127.0.0.1:8080 ubuntu@$$(terraform -chdir=$(SERVER_TF) output -raw public_ip)
