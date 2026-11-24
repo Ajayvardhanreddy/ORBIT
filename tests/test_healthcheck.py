@@ -1,0 +1,152 @@
+"""The farm health check, farm/scripts/slurm-healthcheck.sh, run on a copy.
+
+The copy points the test hook, scontrol and logger at stand-ins in a temporary folder, so
+these tests never touch the real /tmp hook file, a scheduler or syslog.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+SCRIPT = ROOT / "farm" / "scripts" / "slurm-healthcheck.sh"
+BASH = shutil.which("bash")
+# The script makes its write test in the real /tmp. Only its leftovers are looked for here.
+SYSTEM_TMP = Path("/tmp")  # noqa: S108 read-only look at the folder the script writes to
+CHECK_NAMES = ["forced_failure", "root_disk_full", "tmp_not_writable"]
+
+pytestmark = pytest.mark.skipif(BASH is None, reason="bash is not installed")
+
+
+class Node:
+    """A copy of the health check with its outside effects recorded instead of made."""
+
+    def __init__(self, folder: Path, disk_limit_pct: int = 90) -> None:
+        self.hook = folder / "slurm-force-fail"
+        self.calls = folder / "calls.log"
+        stand_in = '#!/bin/sh\nprintf \'%s %s\\n\' "$(basename "$0")" "$*" >> ' + str(self.calls) + "\n"
+        for name in ("scontrol", "logger"):
+            path = folder / name
+            path.write_text(stand_in, encoding="utf-8")
+            path.chmod(0o755)
+        text = SCRIPT.read_text(encoding="utf-8")
+        text = text.replace("FORCE_FAIL_FILE=/tmp/slurm-force-fail", f"FORCE_FAIL_FILE={self.hook}")
+        text = text.replace("ROOT_DISK_LIMIT_PCT=90", f"ROOT_DISK_LIMIT_PCT={disk_limit_pct}")
+        text = text.replace("SCONTROL=/usr/bin/scontrol", f"SCONTROL={folder / 'scontrol'}")
+        text = text.replace("LOGGER=/usr/bin/logger", f"LOGGER={folder / 'logger'}")
+        self.script = folder / "slurm-healthcheck.sh"
+        self.script.write_text(text, encoding="utf-8")
+
+    def run(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [BASH, str(self.script), *arguments], capture_output=True, text=True, check=False, timeout=30
+        )
+
+    def recorded(self) -> list[str]:
+        return self.calls.read_text(encoding="utf-8").splitlines() if self.calls.exists() else []
+
+
+def test_the_copy_replaced_every_outside_path():
+    text = SCRIPT.read_text(encoding="utf-8")
+    for line in (
+        "FORCE_FAIL_FILE=/tmp/slurm-force-fail",
+        "ROOT_DISK_LIMIT_PCT=90",
+        "SCONTROL=/usr/bin/scontrol",
+        "LOGGER=/usr/bin/logger",
+    ):
+        assert line in text.splitlines(), f"the tests rely on the line {line!r}"
+
+
+def test_a_healthy_node_prints_one_passing_line_in_check_only_mode(tmp_path):
+    node = Node(tmp_path)
+    result = node.run("--check-only")
+    assert result.returncode == 0
+    lines = result.stdout.splitlines()
+    assert len(lines) == 1
+    line = json.loads(lines[0])
+    assert line["ok"] is True
+    assert line["action"] == "none"
+    assert [check["name"] for check in line["checks"]] == CHECK_NAMES
+    assert all(check["ok"] for check in line["checks"])
+    assert isinstance(line["duration_ms"], int)
+    assert node.recorded() == []
+
+
+def test_check_only_never_drains_and_never_logs(tmp_path):
+    """A probe run must not be recorded as a health.check_run (D-25)."""
+    node = Node(tmp_path)
+    node.hook.touch()
+    result = node.run("--check-only")
+    assert result.returncode == 1
+    line = json.loads(result.stdout)
+    assert line["ok"] is False
+    assert line["action"] == "none"
+    assert node.recorded() == []
+
+
+def test_a_failed_check_logs_the_line_and_drains_with_an_hc_reason(tmp_path):
+    node = Node(tmp_path)
+    node.hook.touch()
+    result = node.run()
+    assert result.returncode == 1
+    assert result.stdout == ""
+    logger_call, scontrol_call = node.recorded()
+    assert logger_call.startswith("logger -t slurm-healthcheck -- {")
+    line = json.loads(logger_call.split(" -- ", 1)[1])
+    assert line["ok"] is False
+    assert line["action"] == "drain"
+    assert scontrol_call.startswith("scontrol update NodeName=")
+    assert scontrol_call.endswith(" State=DRAIN Reason=[HC] forced_failure")
+
+
+def test_two_failed_checks_are_joined_with_a_semicolon(tmp_path):
+    node = Node(tmp_path, disk_limit_pct=0)
+    node.hook.touch()
+    node.run()
+    assert node.recorded()[-1].endswith("Reason=[HC] forced_failure; root_disk_full")
+
+
+def test_a_healthy_run_logs_the_line_and_does_not_resume(tmp_path):
+    """The health check closes nodes. It never reopens one (D-19)."""
+    node = Node(tmp_path)
+    result = node.run()
+    assert result.returncode == 0
+    (call,) = node.recorded()
+    assert call.startswith("logger -t slurm-healthcheck -- ")
+    assert json.loads(call.split(" -- ", 1)[1])["action"] == "none"
+
+
+def test_check_names_hold_no_number_that_could_change_between_runs(tmp_path):
+    node = Node(tmp_path, disk_limit_pct=0)
+    node.hook.touch()
+    line = json.loads(node.run("--check-only").stdout)
+    for check in line["checks"]:
+        assert re.fullmatch(r"[a-z]+(_[a-z]+)*", check["name"]), check["name"]
+
+
+def test_an_unknown_argument_is_a_usage_error(tmp_path):
+    node = Node(tmp_path)
+    result = node.run("--resume")
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert node.recorded() == []
+
+
+def test_no_temporary_file_is_left_behind(tmp_path):
+    before = set(SYSTEM_TMP.glob("slurm-healthcheck.*"))
+    Node(tmp_path).run("--check-only")
+    assert set(SYSTEM_TMP.glob("slurm-healthcheck.*")) <= before
+
+
+@pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck is not installed")
+def test_the_health_check_passes_shellcheck_with_no_warnings():
+    result = subprocess.run(
+        [shutil.which("shellcheck"), str(SCRIPT)], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert result.returncode == 0, result.stdout
