@@ -26,6 +26,8 @@ variable "key_name" {
 variable "allowed_ssh_cidr" {
   description = "The operator's address for SSH, from the farm output allowed_ssh_cidr. A /32."
   type        = string
+  # Sensitive so plans and applies never print the operator's address.
+  sensitive = true
 
   validation {
     condition = (
