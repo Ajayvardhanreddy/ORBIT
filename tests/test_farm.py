@@ -4,6 +4,8 @@ Any local user on an instance can read its user data through IMDS, so user data 
 hold a secret (docs/DECISIONS.md D-22). These tests pin what the bootstrap templates may be
 given: hostnames, addresses, and files from the repository. They also render the templates
 the way Terraform does, so the size limit is checked without a cloud account.
+
+The last tests pin two slurm.conf settings that the lab showed are needed.
 """
 
 from __future__ import annotations
@@ -276,3 +278,21 @@ def test_the_server_admits_8080_from_the_controller_only():
     api = dict(rules)["api_from_controller"]
     assert 'cidr_ipv4   = "${var.controller_ip}/32"' in api
     assert "referenced_security_group_id" not in source
+
+
+def slurm_settings() -> dict[str, str]:
+    text = (FARM / "config" / "slurm.conf").read_text(encoding="utf-8")
+    lines = (line.split("#", 1)[0].strip() for line in text.splitlines())
+    return dict(line.split("=", 1) for line in lines if "=" in line and " " not in line.split("=", 1)[0])
+
+
+def test_a_user_with_no_association_cannot_submit():
+    """AllowGroups alone let orbit's sbatch through on the lab: the job was accepted and stayed
+    pending. ORBIT's users have no association, so association enforcement refuses them."""
+    assert slurm_settings().get("AccountingStorageEnforce") == "associations"
+
+
+def test_over_limit_jobs_are_still_accepted_and_left_pending():
+    """EnforcePartLimits=ALL would also refuse them at submit, and the fault lab needs a job
+    that asks for more than its partition allows to sit pending."""
+    assert slurm_settings().get("EnforcePartLimits", "NO") == "NO"

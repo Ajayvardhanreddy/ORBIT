@@ -203,8 +203,10 @@ Farm, in `farm/`:
 - Users on the controller: `orbit` (uid 2001, in group `adm`, no sudo) and `orbit-exec`
   (uid 2002, no sudo yet). User on the compute nodes: `orbit-probe` (uid 2003, root-owned
   home), whose only key is a forced command that runs `/usr/local/sbin/orbit-probe`. Only the
-  `farm-users` group may submit jobs, so ORBIT's users cannot. Root makes the probe key pair
-  and keeps the public half in `/etc/orbit`.
+  `farm-users` group may use the partitions, and only users with an accounting association
+  may submit (`AccountingStorageEnforce=associations`), so ORBIT's users cannot. The lab
+  showed that `AllowGroups` alone accepts their job and leaves it pending. Root makes the
+  probe key pair and keeps the public half in `/etc/orbit`.
 - `sbin/orbit-probe`: prints one JSON object with the daemon unit state, the daemon process
   state, whether the port listens, and uptime. When asked for `health` it runs the health
   check with `--check-only`. The contract is in `sbin/README.md`.
