@@ -1,0 +1,9 @@
+{
+  "command": "sinfo -a --json",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "scrubbed": [],
+  "recorded_at": "2026-12-22T23:29:13Z",
+  "situation": "All four compute nodes idle."
+}

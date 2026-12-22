@@ -1,0 +1,19 @@
+NodeName=compute-01 Arch=x86_64 CoresPerSocket=1 
+   CPUAlloc=0 CPUEfctv=2 CPUTot=2 CPULoad=0.07
+   AvailableFeatures=std
+   ActiveFeatures=std
+   Gres=(null)
+   NodeAddr=compute-01 NodeHostName=compute-01 Version=23.11.4
+   OS=Linux 7.0.0-1021-aws #22~24.04.1-Ubuntu SMP PREEMPT Wed Dec  2 14:32:18 UTC 2026 
+   RealMemory=800 AllocMem=0 FreeMem=176 Sockets=2 Boards=1
+   State=IDLE+DRAIN ThreadsPerCore=1 TmpDisk=0 Weight=1 Owner=N/A MCS_label=N/A
+   Partitions=eda 
+   BootTime=2026-12-22T23:18:58 SlurmdStartTime=2026-12-22T23:22:50
+   LastBusyTime=2026-12-22T23:23:23 ResumeAfterTime=None
+   CfgTRES=cpu=2,mem=800M,billing=2
+   AllocTRES=
+   CapWatts=n/a
+   CurrentWatts=0 AveWatts=0
+   ExtSensorsJoules=n/a ExtSensorsWatts=0 ExtSensorsTemp=n/a
+   Reason=[HC] forced_failure [root@2026-12-22T23:26:37]
+

@@ -268,6 +268,9 @@ Acceptance:
   - Recorder: one batched poll every 5 seconds of nodes, jobs and partitions. Prefer `--json`,
     fall back to `scontrol -o`. Write a record only when something changed, with before and
     after. Never loop a client command per job. The `squeue` man page warns against that.
+    Pass `-a` (`--all`) to every `scontrol show`, `sinfo` and `squeue`. On the lab, `orbit`
+    is not in the group the partitions admit, and without `-a` it sees no partition and no
+    node (`tests/fixtures/slurm-23.11/sinfo-json.without-all.as-orbit.json`).
   - Journal: the forwarded health check lines, and a short pattern list for daemon logs (node
     not responding, invalid registration, OOM kill).
   - Config watcher: hash and stored copy of `slurm.conf`. Record a diff on change.
