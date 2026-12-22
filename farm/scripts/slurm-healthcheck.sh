@@ -50,6 +50,9 @@ now_ms() {
 }
 
 started_ms="$(now_ms)"
+# Epoch seconds when the run started. It makes every line unique, so rsyslog never folds two
+# runs into one, and it gives the node's own log a time for each run.
+started_s=$((started_ms / 1000))
 node="$(hostname -s)"
 probe_file=""
 trap 'if [[ -n "$probe_file" ]]; then rm -f "$probe_file"; fi' EXIT
@@ -105,7 +108,7 @@ joined=""
 for item in "${checks_json[@]}"; do
     joined+="${joined:+, }$item"
 done
-line="{\"node\": \"$node\", \"ok\": $ok, \"checks\": [$joined], \"action\": \"$action\", \"duration_ms\": $duration_ms}"
+line="{\"node\": \"$node\", \"ts\": $started_s, \"ok\": $ok, \"checks\": [$joined], \"action\": \"$action\", \"duration_ms\": $duration_ms}"
 
 if [[ "$mode" == check_only ]]; then
     echo "$line"

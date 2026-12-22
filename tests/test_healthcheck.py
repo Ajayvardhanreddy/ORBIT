@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,19 @@ def test_a_healthy_node_prints_one_passing_line_in_check_only_mode(tmp_path):
     assert isinstance(line["duration_ms"], int)
     assert node.recorded() == []
     assert node.logged() == []
+
+
+def test_every_line_carries_the_time_the_run_started(tmp_path):
+    """Two runs on a healthy node must never print the same bytes. Ubuntu's rsyslog has
+    RepeatedMsgReduction on, and the lab lost forwarded lines that repeated the one before.
+    A playbook counts passes, so every run must reach the controller."""
+    node = Node(tmp_path)
+    before = int(time.time())
+    line = json.loads(node.run("--check-only").stdout)
+    after = int(time.time())
+    assert isinstance(line["ts"], int)
+    assert before <= line["ts"] <= after
+    assert list(line)[:2] == ["node", "ts"]
 
 
 def test_check_only_never_drains_and_never_logs(tmp_path):
