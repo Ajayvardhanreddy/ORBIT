@@ -24,7 +24,7 @@ resource "aws_vpc_security_group_ingress_rule" "api_from_controller" {
 
 resource "aws_vpc_security_group_ingress_rule" "ssh" {
   security_group_id = aws_security_group.server.id
-  description       = "SSH only from the operator's /32"
+  description       = "SSH only from the operator /32"
 
   cidr_ipv4   = var.allowed_ssh_cidr
   from_port   = 22

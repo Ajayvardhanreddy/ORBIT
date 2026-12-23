@@ -355,3 +355,24 @@ def test_over_limit_jobs_are_still_accepted_and_left_pending():
     """EnforcePartLimits=ALL would also refuse them at submit, and the fault lab needs a job
     that asks for more than its partition allows to sit pending."""
     assert slurm_settings().get("EnforcePartLimits", "NO") == "NO"
+
+
+# AWS accepts only these characters in a security group or rule description. terraform validate
+# does not check them, so a bad one fails only at apply time, as the server host's did.
+AWS_SG_DESCRIPTION = re.compile(r"[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]{0,255}")
+SG_RESOURCE = re.compile(
+    r'resource "(aws_security_group|aws_vpc_security_group_\w+_rule)" "\w+" \{(.*?)\n\}', re.S
+)
+
+
+@pytest.mark.parametrize("folder", [TERRAFORM, SERVER])
+def test_every_security_group_description_uses_only_characters_aws_accepts(folder):
+    source = "\n".join(path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.tf")))
+    descriptions = [
+        text
+        for _, body in SG_RESOURCE.findall(source)
+        for text in re.findall(r'^\s*description\s*=\s*"([^"]*)"', body, re.M)
+    ]
+    assert descriptions
+    for text in descriptions:
+        assert AWS_SG_DESCRIPTION.fullmatch(text), text
