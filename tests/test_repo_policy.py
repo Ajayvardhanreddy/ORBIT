@@ -2,6 +2,8 @@
 
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -39,6 +41,37 @@ def test_every_recorded_fixture_says_where_it_came_from():
         assert meta.is_file(), f"{path.relative_to(ROOT)} has no {meta.name} beside it"
         described = json.loads(meta.read_text(encoding="utf-8"))
         assert {"recorded_at", "scheduler"} <= set(described) or {"session", "case"} <= set(described)
+
+
+def test_every_fixture_manifest_has_its_recording_and_git_keeps_both():
+    """A manifest alone describes a file nobody else will get. A broad ignore rule such as
+    *.log once kept two recordings out of a commit while their manifests went in."""
+    git = shutil.which("git")
+    if git is None or not (ROOT / ".git").exists():
+        pytest.skip("git or the repository folder is not available")
+    if not FIXTURES.is_dir():
+        pytest.skip("no fixtures recorded yet")
+    files = [path for path in FIXTURES.rglob("*") if path.is_file()]
+    for meta in (path for path in files if path.name.endswith(".meta.json")):
+        stem = meta.name.removesuffix(".meta.json")
+        recordings = [
+            path
+            for path in files
+            if path.parent == meta.parent
+            and path != meta
+            and path.name.startswith(stem + ".")
+            and not path.name.endswith(".meta.json")
+        ]
+        assert recordings, f"{meta.relative_to(ROOT)} describes a recording that is not there"
+    ignored = subprocess.run(
+        [git, "-C", str(ROOT), "check-ignore", "--no-index", *(str(path) for path in files)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert ignored.returncode in (0, 1), ignored.stderr
+    assert ignored.stdout == "", f"git ignores these fixtures:\n{ignored.stdout}"
 
 
 def test_every_truth_file_matches_the_schema_and_its_folder():

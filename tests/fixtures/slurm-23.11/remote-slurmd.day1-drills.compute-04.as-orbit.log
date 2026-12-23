@@ -1,0 +1,63 @@
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.522] error: Node configuration differs from hardware: CPUs=2:2(hw) Boards=1:1(hw) SocketsPerBoard=2:1(hw) CoresPerSocket=1:1(hw) ThreadsPerCore=1:2(hw)
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.545] CPU frequency setting not configured for this node
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.545] slurmd version 23.11.4 started
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.546] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.546] error: Couldn't load specified plugin name for mpi/pmix: Plugin init() callback failed
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.546] error: MPI: Cannot create context for mpi/pmix
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.546] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.546] error: Couldn't load specified plugin name for mpi/pmix_v5: Plugin init() callback failed
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.546] error: MPI: Cannot create context for mpi/pmix_v5
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.547] slurmd started on Tue, 22 Dec 2026 23:23:07 +0000
+2026-12-22T23:23:07+00:00 compute-04 slurmd: [2026-12-22T23:23:07.574] CPUs=2 Boards=1 Sockets=2 Cores=1 Threads=1 Memory=909 TmpDisk=6869 Uptime=251 CPUSpecList=(null) FeaturesAvail=(null) FeaturesActive=(null)
+2026-12-22T23:23:23+00:00 compute-04 slurmd: [2026-12-22T23:23:23.390] launch task StepId=4.0 request from UID:1000 GID:1000 HOST:10.20.1.10 PORT:47994
+2026-12-22T23:23:23+00:00 compute-04 slurmd: [2026-12-22T23:23:23.390] task/affinity: lllp_distribution: JobId=4 implicit auto binding: threads,one_thread, dist 8192
+2026-12-22T23:23:23+00:00 compute-04 slurmd: [2026-12-22T23:23:23.390] task/affinity: _task_layout_lllp_cyclic: _task_layout_lllp_cyclic 
+2026-12-22T23:23:23+00:00 compute-04 slurmd: [2026-12-22T23:23:23.390] task/affinity: _lllp_generate_cpu_bind: _lllp_generate_cpu_bind jobid [4]: mask_cpu,one_thread, 0x1
+2026-12-22T23:23:23+00:00 compute-04 slurmd: [2026-12-22T23:23:23.403] [4.0] task/cgroup: _memcg_initialize: job: alloc=800MB mem.limit=800MB memsw.limit=unlimited
+2026-12-22T23:23:23+00:00 compute-04 slurmd: [2026-12-22T23:23:23.403] [4.0] task/cgroup: _memcg_initialize: step: alloc=800MB mem.limit=800MB memsw.limit=unlimited
+2026-12-22T23:23:23+00:00 compute-04 slurmd: [2026-12-22T23:23:23.441] [4.0] done with step
+2026-12-22T23:50:32+00:00 compute-04 slurmd: [2026-12-22T23:50:32.645] task/affinity: task_p_slurmd_batch_request: task_p_slurmd_batch_request: 33
+2026-12-22T23:50:32+00:00 compute-04 slurmd: [2026-12-22T23:50:32.645] task/affinity: batch_bind: job 33 CPU input mask for node: 0x1
+2026-12-22T23:50:32+00:00 compute-04 slurmd: [2026-12-22T23:50:32.645] task/affinity: batch_bind: job 33 CPU final HW mask for node: 0x1
+2026-12-22T23:50:32+00:00 compute-04 slurmd: [2026-12-22T23:50:32.645] Launching batch job 33 for UID 1000
+2026-12-22T23:50:32+00:00 compute-04 slurmd: [2026-12-22T23:50:32.658] [33.batch] task/cgroup: _memcg_initialize: job: alloc=800MB mem.limit=800MB memsw.limit=unlimited
+2026-12-22T23:50:32+00:00 compute-04 slurmd: [2026-12-22T23:50:32.658] [33.batch] task/cgroup: _memcg_initialize: step: alloc=800MB mem.limit=800MB memsw.limit=unlimited
+2026-12-22T23:50:37+00:00 compute-04 slurmd: [2026-12-22T23:50:37.676] [33.batch] stepd_cleanup: done with step (rc[0x100]:Unknown error 256, cleanup_rc[0x0]:No error)
+2026-12-22T23:51:53+00:00 compute-04 slurmd: [2026-12-22T23:51:53.320] Slurmd shutdown completing
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.686] error: Node configuration differs from hardware: CPUs=2:2(hw) Boards=1:1(hw) SocketsPerBoard=2:1(hw) CoresPerSocket=1:1(hw) ThreadsPerCore=1:2(hw)
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.689] CPU frequency setting not configured for this node
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.690] slurmd version 23.11.4 started
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.690] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.691] error: Couldn't load specified plugin name for mpi/pmix: Plugin init() callback failed
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.691] error: MPI: Cannot create context for mpi/pmix
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.691] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.691] error: Couldn't load specified plugin name for mpi/pmix_v5: Plugin init() callback failed
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.691] error: MPI: Cannot create context for mpi/pmix_v5
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.691] slurmd started on Tue, 22 Dec 2026 23:52:25 +0000
+2026-12-22T23:52:25+00:00 compute-04 slurmd: [2026-12-22T23:52:25.728] CPUs=2 Boards=1 Sockets=2 Cores=1 Threads=1 Memory=909 TmpDisk=6869 Uptime=2009 CPUSpecList=(null) FeaturesAvail=(null) FeaturesActive=(null)
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:10:21.678] Slurmd shutdown completing
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.771] error: Node configuration differs from hardware: CPUs=2:2(hw) Boards=1:1(hw) SocketsPerBoard=2:1(hw) CoresPerSocket=1:1(hw) ThreadsPerCore=1:2(hw)
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.828] CPU frequency setting not configured for this node
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.840] slurmd version 23.11.4 started
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.854] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.854] error: Couldn't load specified plugin name for mpi/pmix: Plugin init() callback failed
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.854] error: MPI: Cannot create context for mpi/pmix
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.854] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.854] error: Couldn't load specified plugin name for mpi/pmix_v5: Plugin init() callback failed
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.854] error: MPI: Cannot create context for mpi/pmix_v5
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:32.858] slurmd started on Wed, 23 Dec 2026 03:12:32 +0000
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:12:33.008] CPUs=2 Boards=1 Sockets=2 Cores=1 Threads=1 Memory=909 TmpDisk=6869 Uptime=8 CPUSpecList=(null) FeaturesAvail=(null) FeaturesActive=(null)
+2026-12-23T03:12:33+00:00 compute-04 slurmd: [2026-12-23T03:10:21.678] Slurmd shutdown completing
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T03:18:22.386] Slurmd shutdown completing
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.826] error: Node configuration differs from hardware: CPUs=2:2(hw) Boards=1:1(hw) SocketsPerBoard=2:1(hw) CoresPerSocket=1:1(hw) ThreadsPerCore=1:2(hw)
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.891] CPU frequency setting not configured for this node
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.906] slurmd version 23.11.4 started
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.925] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.925] error: Couldn't load specified plugin name for mpi/pmix: Plugin init() callback failed
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.925] error: MPI: Cannot create context for mpi/pmix
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.925] error:  mpi/pmix_v5: init: (null) [0]: mpi_pmix.c:193: pmi/pmix: can not load PMIx library
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.925] error: Couldn't load specified plugin name for mpi/pmix_v5: Plugin init() callback failed
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.925] error: MPI: Cannot create context for mpi/pmix_v5
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:49.934] slurmd started on Wed, 23 Dec 2026 17:50:49 +0000
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T17:50:50.089] CPUs=2 Boards=1 Sockets=2 Cores=1 Threads=1 Memory=909 TmpDisk=6869 Uptime=9 CPUSpecList=(null) FeaturesAvail=(null) FeaturesActive=(null)
+2026-12-23T17:50:50+00:00 compute-04 slurmd: [2026-12-23T03:18:22.386] Slurmd shutdown completing
