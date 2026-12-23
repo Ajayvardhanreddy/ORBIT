@@ -88,6 +88,27 @@ def test_deploys_ship_only_committed_files():
         assert not re.search(r"(?<![\w-])rm\s", recipe.group(1))
 
 
+@pytest.mark.parametrize(
+    ("target", "host"),
+    [
+        ("tunnel", "orbit-01"),
+        ("server-deploy", "orbit-01"),
+        ("server-token", "orbit-01"),
+        ("agent-deploy", "slurm-controller"),
+    ],
+)
+def test_lab_ssh_checks_the_host_key_by_name_so_a_new_address_is_not_trusted(target, host):
+    text = (ROOT / "Makefile").read_text()
+    recipe = re.search(rf"^{target}:.*?\n((?:\t.*\n?)+)", text, re.M)
+    assert recipe, target
+    assert f"$(call lab_ssh,{host})" in recipe.group(1)
+    assert not re.search(r"(?m)^\t[^#]*\bssh -", recipe.group(1)), "a bare ssh skips the pinned key"
+    definition = re.search(r"^lab_ssh\s*=\s*(.*)$", text, re.M)
+    assert definition
+    assert "HostKeyAlias=$(1)" in definition.group(1)
+    assert "UserKnownHostsFile=$(KNOWN_HOSTS)" in definition.group(1)
+
+
 def add_token_check(entry: str, token_file: Path) -> subprocess.CompletedProcess[str]:
     """Run the check and write that add-token.sh runs on orbit-01, against a local file."""
     text = (COMPOSE / "add-token.sh").read_text()
