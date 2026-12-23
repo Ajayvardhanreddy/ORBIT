@@ -179,7 +179,9 @@ esac
 """
 
 
-def run_wrapper(tmp_path: Path, controller_exit: int, compute_exit: int) -> subprocess.CompletedProcess[str]:
+def run_wrapper(
+    tmp_path: Path, controller_exit: int, compute_exit: int, *arguments: str
+) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "terraform").write_text(FAKE_TERRAFORM)
@@ -191,7 +193,11 @@ def run_wrapper(tmp_path: Path, controller_exit: int, compute_exit: int) -> subp
         tool.chmod(0o755)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "s")}
     return subprocess.run(
-        [shutil.which("bash") or "bash", str(WRAPPER)], env=env, capture_output=True, text=True, timeout=60
+        [shutil.which("bash") or "bash", str(WRAPPER), *arguments],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
 
 
@@ -205,3 +211,19 @@ def test_the_wrapper_reports_found_only_for_a_found_exit(tmp_path, controller_ex
     result = run_wrapper(tmp_path, controller_exit, compute_exit)
     assert result.returncode == expected, result.stdout + result.stderr
     assert "controller: scanned=1" in result.stdout
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
+@pytest.mark.parametrize(
+    ("controller_exit", "compute_exit", "expected"), [(3, 3, 0), (3, 0, 2), (0, 3, 2), (3, 255, 2)]
+)
+def test_the_self_test_passes_only_when_every_host_finds_its_key(
+    tmp_path, controller_exit, compute_exit, expected
+):
+    result = run_wrapper(tmp_path, controller_exit, compute_exit, "--self-test")
+    assert result.returncode == expected, result.stdout + result.stderr
+
+
+def test_the_self_test_scans_the_key_folder_not_the_logs(tmp_path):
+    text = WRAPPER.read_text(encoding="utf-8")
+    assert 'TARGETS="$(dirname "$MUNGE_KEY")"' in text

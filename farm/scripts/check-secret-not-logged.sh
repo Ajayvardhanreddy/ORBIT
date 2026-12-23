@@ -10,6 +10,9 @@
 #
 # Exit 0: every host scanned clean. 1: a copy was found on some host. 2: the check is
 # incomplete, because a host, a log or sudo could not be reached or the scan failed.
+#
+#   --self-test  scans the key's own folder instead, where the key must be found. It proves
+#                the scan works on each host. Exit 0 only if every host finds it.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -19,6 +22,19 @@ KNOWN_HOSTS="${XDG_STATE_HOME:-$HOME/.local/state}/orbit/farm_known_hosts"
 SCAN=scripts/secret-scan.py
 MUNGE_KEY=/etc/munge/munge.key
 SCAN_FOUND=3
+TARGETS="/var/log --journal"
+self_test=no
+case "${1:-}" in
+    "") ;;
+    --self-test)
+        self_test=yes
+        TARGETS="$(dirname "$MUNGE_KEY")"
+        ;;
+    *)
+        echo "usage: check-secret-not-logged.sh [--self-test]" >&2
+        exit 2
+        ;;
+esac
 
 controller="$(terraform -chdir="$TERRAFORM_DIR" output -raw controller_public_ip)"
 compute_lines="$(terraform -chdir="$TERRAFORM_DIR" output -json compute_public_ips |
@@ -29,6 +45,7 @@ if [ -z "$controller" ] || [ -z "$compute_lines" ]; then
 fi
 
 found=no
+missed=no
 incomplete=no
 while read -r name ip; do
     status=0
@@ -37,10 +54,13 @@ while read -r name ip; do
     # shellcheck disable=SC2029
     ssh -i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
         -o UserKnownHostsFile="$KNOWN_HOSTS" "ubuntu@$ip" \
-        "sudo -n python3 -I - $MUNGE_KEY /var/log --journal" < "$SCAN" |
+        "sudo -n python3 -I - $MUNGE_KEY $TARGETS" < "$SCAN" |
         while IFS= read -r line; do printf '%s: %s\n' "$name" "$line"; done || status=$?
     if ((status == SCAN_FOUND)); then
         found=yes
+    elif ((status == 0)) && [ "$self_test" = yes ]; then
+        missed=yes
+        echo "$name: self-test did not find the key"
     elif ((status != 0)); then
         incomplete=yes
         echo "$name: scan did not finish cleanly (exit $status)"
@@ -48,7 +68,14 @@ while read -r name ip; do
 done <<<"controller $controller
 $compute_lines"
 
-if [ "$found" = yes ]; then
+if [ "$self_test" = yes ]; then
+    if [ "$missed" = no ] && [ "$incomplete" = no ]; then
+        echo "check-secret-not-logged: self-test passed, every host found its key"
+        exit 0
+    fi
+    echo "check-secret-not-logged: self-test failed, the scan cannot be trusted" >&2
+    exit 2
+elif [ "$found" = yes ]; then
     echo "check-secret-not-logged: a copy of the MUNGE key was found, see the counts above" >&2
     exit 1
 elif [ "$incomplete" = yes ]; then
