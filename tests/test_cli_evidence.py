@@ -196,3 +196,30 @@ def test_token_new_checks_the_role_and_cell(tmp_path):
     assert main.main(["token", "new", "--role", "agent", "--out", str(tmp_path / "a")]) == 1
     assert main.main(["token", "new", "--role", "operator", "--cell", "x", "--out", str(tmp_path / "b")]) == 1
     assert not (tmp_path / "a").exists() and not (tmp_path / "b").exists()
+
+
+def test_token_new_checks_the_cell_name(tmp_path):
+    assert (
+        main.main(["token", "new", "--role", "agent", "--cell", "Bad Cell", "--out", str(tmp_path / "a")])
+        == 1
+    )
+    assert not (tmp_path / "a").exists()
+
+
+def test_terminal_control_characters_from_the_server_are_not_printed(config, monkeypatch, capsys):
+    hostile = node_record(
+        1,
+        "node.out_of_service",
+        {"mode": "closed", "busy": False, "note": "ok\x1b]0;owned\x07\x1b[2J", "native_state": "IDLE+DRAIN"},
+    )
+    use(monkeypatch, FakeServer({"/v1/cells/slurm-lab/timeline": {"records": [hostile]}}))
+    assert main.main(["timeline", "node", "compute-01"]) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\x07" not in out
+
+
+def test_the_cli_does_not_follow_redirects():
+    from orbit.cli.api import NoRedirect
+
+    with pytest.raises(urllib.error.HTTPError):
+        NoRedirect().redirect_request(None, None, 302, "Found", {}, "http://elsewhere/")

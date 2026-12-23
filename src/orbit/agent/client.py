@@ -31,13 +31,23 @@ class Rejected(RuntimeError):
 REJECTED_STATUSES = {400, 413, 422}
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect, so the bearer token is never sent on to another address."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        raise urllib.error.HTTPError(newurl, code, f"redirect refused: {msg}", headers, fp)
+
+
+_OPENER = urllib.request.build_opener(NoRedirect)
+
+
 class Client:
     def __init__(
         self,
         server_url: str,
         token: str,
         timeout: float = 10.0,
-        opener: Callable[..., Any] = urllib.request.urlopen,
+        opener: Callable[..., Any] = _OPENER.open,
     ) -> None:
         if not server_url.startswith(("http://", "https://")):
             raise ValueError("server_url must start with http:// or https://")

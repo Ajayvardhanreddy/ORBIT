@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from typing import Any
@@ -15,6 +16,13 @@ from orbit.cli.api import Client, CliError, Settings, load_settings
 from orbit.core import tokens
 
 TOKEN_ROLES = ("agent", "exec", "operator", "viewer")
+CELL = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
+
+def clean(text: str) -> str:
+    """Text from the server, safe to print: control characters, such as terminal escape
+    sequences hidden in a node's reason, become '?'."""
+    return "".join(char if char.isprintable() else "?" for char in text)
 
 
 def iso(ts: float) -> str:
@@ -61,7 +69,7 @@ def status(options: argparse.Namespace, settings: Settings, client: Client) -> i
         newest = entry["newest_evidence_age_s"]
         newest_text = "none" if newest is None else f"{round(newest)}s ago"
         count = entry["evidence_count"]
-        print(f"{entry['cell']}  {'  '.join(parts)}  newest evidence {newest_text}  records {count}")
+        print(clean(f"{entry['cell']}  {'  '.join(parts)}  newest evidence {newest_text}  records {count}"))
     return 0
 
 
@@ -76,7 +84,7 @@ def timeline(options: argparse.Namespace, settings: Settings, client: Client) ->
     if not records:
         print("no records for this subject in this window", file=sys.stderr)
     for record in records:
-        print(f"{iso(record['ts'])}  {record['id']}  {record['kind']:<20}  {summary(record)}")
+        print(clean(f"{iso(record['ts'])}  {record['id']}  {record['kind']:<20}  {summary(record)}"))
     return 0
 
 
@@ -100,6 +108,8 @@ def export(options: argparse.Namespace, settings: Settings, client: Client) -> i
 
 
 def token_new(options: argparse.Namespace) -> int:
+    if options.cell is not None and not CELL.match(options.cell):
+        raise CliError("--cell must be 1 to 32 characters of a-z, 0-9 and -")
     if options.role in ("agent", "exec") and not options.cell:
         raise CliError(f"an {options.role} token needs --cell")
     if options.role not in ("agent", "exec") and options.cell:

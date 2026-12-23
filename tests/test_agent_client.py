@@ -72,3 +72,10 @@ def test_anything_else_keeps_the_batch_for_later(error):
 def test_only_http_urls_are_accepted():
     with pytest.raises(ValueError, match="http"):
         Client("file:///etc/hosts", "t")
+
+
+def test_the_agent_does_not_follow_redirects():
+    from orbit.agent.client import NoRedirect
+
+    with pytest.raises(urllib.error.HTTPError):
+        NoRedirect().redirect_request(None, None, 307, "Temporary Redirect", {}, "http://elsewhere/")

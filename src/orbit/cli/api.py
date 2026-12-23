@@ -59,10 +59,17 @@ def load_settings(environment: dict[str, str] | None = None) -> Settings:
     return Settings(config["server_url"].rstrip("/"), token, config.get("default_cell"))
 
 
-class Client:
-    """GET requests to the server with the bearer token."""
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect, so the bearer token is never sent on to another address."""
 
-    default_opener: Callable[..., Any] = staticmethod(urllib.request.urlopen)
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        raise urllib.error.HTTPError(newurl, code, f"redirect refused: {msg}", headers, fp)
+
+
+class Client:
+    """GET requests to the server with the bearer token. Redirects are refused."""
+
+    default_opener: Callable[..., Any] = staticmethod(urllib.request.build_opener(NoRedirect).open)
 
     def __init__(self, settings: Settings, timeout: float = 15.0) -> None:
         self._settings = settings
