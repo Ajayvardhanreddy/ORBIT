@@ -168,3 +168,29 @@ def test_a_corrupt_spool_file_is_set_aside(tmp_path, bad):
     ship.flush()
     assert len(server.stored) == 1
     assert list((tmp_path / "spool" / "rejected").glob("000000000000.jsonl"))
+
+
+def test_the_spool_also_has_a_limit_in_bytes(tmp_path):
+    spool = Spool(tmp_path, max_bytes=2000)
+    assert spool.append([record(1)])
+    big = dict(record(2), raw="x" * 3000)
+    assert not spool.append([big])
+    assert len(spool.pending()) == 1
+
+
+def test_set_aside_batches_are_pruned_oldest_first_so_a_refusing_server_cannot_fill_the_disk(tmp_path):
+    spool = Spool(tmp_path, rejected_max_bytes=1500)
+    for n in range(6):
+        spool.append([dict(record(n), raw="y" * 400)])
+    for path in spool.pending():
+        spool.reject(path, "422: refused")
+    aside = sorted((tmp_path / "rejected").glob("*.jsonl"))
+    total = sum(path.stat().st_size for path in (tmp_path / "rejected").iterdir())
+    assert total <= 1500
+    assert aside, "the newest set-aside batches are kept"
+    assert spool.read(aside[-1])[0]["payload"]["n"] == 5
+    assert spool.pruned > 0
+    assert not any(
+        path.suffix == ".reason" and not path.with_suffix(".jsonl").exists()
+        for path in (tmp_path / "rejected").iterdir()
+    )

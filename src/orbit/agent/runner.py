@@ -70,6 +70,7 @@ class Agent:
             "collectors": dict(self._status),
             "spool_pending": len(self._shipper.spool.pending()),
             "dropped": self._shipper.dropped,
+            "rejected_pruned": self._shipper.spool.pruned,
         }
         # A missed heartbeat is not kept: the next one says the same thing.
         with contextlib.suppress(ServerUnavailable):
