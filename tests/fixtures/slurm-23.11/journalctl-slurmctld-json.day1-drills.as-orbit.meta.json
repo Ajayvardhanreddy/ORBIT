@@ -1,0 +1,9 @@
+{
+  "command": "journalctl -u slurmctld -o json --no-pager --since 2026-12-22",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T18:26:35Z",
+  "situation": "The slurmctld unit's journal since the farm was built: Day 1 drills, a lab stop and start, and job 39. Holds both 'not responding' lines of the slurmd stop drill.",
+  "scrubbed": []
+}

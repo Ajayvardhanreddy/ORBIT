@@ -1,0 +1,9 @@
+{
+  "command": "squeue --json -a",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T18:25:12Z",
+  "situation": "No job queued or running. Four compute nodes idle, 20 minutes after make lab-start.",
+  "scrubbed": []
+}

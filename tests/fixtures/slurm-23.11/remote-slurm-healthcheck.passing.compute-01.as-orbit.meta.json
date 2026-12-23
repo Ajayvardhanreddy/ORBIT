@@ -1,0 +1,9 @@
+{
+  "command": "tail -n 5 /var/log/remote/compute-01/slurm-healthcheck.log",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T18:26:36Z",
+  "situation": "Last five forwarded health check lines from compute-01, every check passing.",
+  "scrubbed": []
+}

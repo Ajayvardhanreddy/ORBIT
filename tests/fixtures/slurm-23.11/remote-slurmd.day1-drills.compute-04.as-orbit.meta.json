@@ -1,0 +1,9 @@
+{
+  "command": "cat /var/log/remote/compute-04/slurmd.log",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T18:26:38Z",
+  "situation": "The forwarded slurmd log of compute-04 since the farm was built, including the slurmd stop drill and a lab stop and start.",
+  "scrubbed": []
+}

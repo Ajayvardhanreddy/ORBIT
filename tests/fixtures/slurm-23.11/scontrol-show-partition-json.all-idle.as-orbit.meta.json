@@ -1,0 +1,9 @@
+{
+  "command": "scontrol -a show partition --json",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T18:25:14Z",
+  "situation": "Partitions eda and himem, all four nodes idle, 20 minutes after make lab-start.",
+  "scrubbed": []
+}

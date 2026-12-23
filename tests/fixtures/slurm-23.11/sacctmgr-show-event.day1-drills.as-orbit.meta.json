@@ -1,0 +1,9 @@
+{
+  "command": "sacctmgr show event Start=2026-12-01 -P",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T18:25:48Z",
+  "situation": "Node events since the farm was built: three health check drains, one planned maintenance drain, one slurmd stop. All ended.",
+  "scrubbed": []
+}
