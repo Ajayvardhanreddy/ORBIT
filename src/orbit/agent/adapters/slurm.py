@@ -12,15 +12,17 @@ rest flags. Times are objects ``{"set", "infinite", "number"}``, where 0 means n
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+from collections.abc import Callable
 from typing import Any
 
 from orbit.agent.adapters.base import AdapterError, NodeState
 
-__all__ = ["AdapterError", "NodeState", "parse_nodes"]
+__all__ = ["AdapterError", "NodeState", "SlurmAdapter", "parse_nodes", "run_command"]
 
 BUSY_BASES = {"ALLOCATED", "MIXED"}
 BUSY_FLAGS = {"COMPLETING"}
-NODE_FIELDS = ("name", "state", "reason", "reason_set_by_user", "reason_changed_at")
 
 
 def load_json(text: str, command: str) -> dict[str, Any]:
@@ -86,3 +88,42 @@ def parse_nodes(text: str) -> list[NodeState]:
             )
         )
     return states
+
+
+def run_command(argv: list[str], timeout: float) -> str:
+    """Run one read-only client command with an argument list, never a shell. Every
+    failure, including a missing program, becomes an AdapterError naming the command."""
+    shown = " ".join(argv)
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    except FileNotFoundError:
+        raise AdapterError(f"{shown}: program not found") from None
+    except subprocess.TimeoutExpired:
+        raise AdapterError(f"{shown}: timed out after {timeout} s") from None
+    except OSError as error:
+        raise AdapterError(f"{shown}: {error.strerror}") from None
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()[:500]
+        raise AdapterError(f"{shown}: exit {result.returncode}: {detail}")
+    return result.stdout
+
+
+class SlurmAdapter:
+    """Read-only queries against one Slurm cluster. ``run`` is the command runner, so tests
+    can replay recorded output. There is no method that writes."""
+
+    def __init__(
+        self,
+        run: Callable[[list[str], float], str] = run_command,
+        scontrol: str | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        self._run = run
+        self._scontrol = scontrol or shutil.which("scontrol") or "/usr/bin/scontrol"
+        self._timeout = timeout
+
+    def node_command(self) -> list[str]:
+        return [self._scontrol, "-a", "show", "node", "--json"]
+
+    def nodes(self) -> list[NodeState]:
+        return parse_nodes(self._run(self.node_command(), self._timeout))
