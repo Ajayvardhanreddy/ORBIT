@@ -104,7 +104,7 @@ first run artifact is committed. Until then a change keeps the number and gets a
 | Field | Meaning |
 |---|---|
 | `id`, `cell`, `ts`, `observed_at` | See section 1. |
-| `source` | Where the fact came from: `slurm.scontrol`, `slurm.squeue`, `slurm.sacct`, `slurm.sacctmgr`, `slurm.conf`, `lsf.bhosts`, `lsf.bjobs`, `lsf.badmin`, `syslog`, `probe`, `orbit.exec`, `orbit.server`. |
+| `source` | Where the fact came from: `slurm.scontrol`, `slurm.squeue`, `slurm.sacct`, `slurm.sacctmgr`, `slurm.conf`, `lsf.bhosts`, `lsf.bjobs`, `lsf.badmin`, `syslog`, `probe`, `orbit.agent` (the agent itself, for example a `collector.gap` from its spool), `orbit.exec`, `orbit.server`. |
 | `kind` | One of the kinds in 2.2. |
 | `subject` | What the record is about. |
 | `payload` | Normalised fields. The same kind has the same payload on every scheduler. |
