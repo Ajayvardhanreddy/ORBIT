@@ -139,6 +139,11 @@ The evidence table is append-only. A correction is a new record, never an edit.
 The recorder writes a record only when something changed, with the value before and after.
 `health.check_run` is the exception: every run is recorded, because a playbook counts passes.
 
+Times on job records: `job.seen` is timed at the job's submit time, a `job.state_change` into
+a running state at its start time, one into an ended state at its end time. A change of
+pending reason has no time from the scheduler, so it is timed when it was seen. A job's
+`request.mem_mb` and `request.time_limit_s` are null when the scheduler does not say.
+
 The first log patterns: `slurmctld.node_not_responding`, `slurmctld.invalid_registration`,
 `kernel.oom_kill`, `slurmd.oom_event`. A pattern is a named regular expression kept in one
 file, with a recorded log line as its test.
@@ -175,6 +180,8 @@ responding. The recorder writes the mode by this precedence: `rejected`, then `l
 | `held` | `JobHeldUser`, `JobHeldAdmin` |
 | `begin_time` | `BeginTime` |
 | `other` | Anything else. The string is kept. |
+
+A job that is not pending has `reason` and `reason_class` null.
 
 The LSF column is filled in on Day 9 from `bjobs -p` output seen on the lab. The mapping is
 one table in each adapter, with a recorded sample for every row.

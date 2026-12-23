@@ -32,3 +32,44 @@ class NodeState:
     set_by: str | None
     since: int | None
     raw: str
+
+
+@dataclass(frozen=True)
+class JobState:
+    """One job as the scheduler's queue shows it.
+
+    ``id`` is the scheduler's own id as text, ``1234_7`` for an array task. ``state`` is the
+    scheduler's state, flags joined with ``+``. ``reason`` is its pending reason and
+    ``reason_class`` the class from docs/DATA_CONTRACTS.md 2.4, both None when the job is not
+    pending. ``request`` holds what the job asked for, ``array`` its array fields or None.
+    Times are whole epoch seconds or None.
+    """
+
+    id: str
+    name: str
+    user: str
+    partition: str
+    submit_time: int | None
+    start_time: int | None
+    end_time: int | None
+    request: dict[str, object]
+    array: dict[str, object] | None
+    dependency: str | None
+    state: str
+    reason: str | None
+    reason_class: str | None
+    nodes: str | None
+    raw: str
+
+
+@dataclass(frozen=True)
+class PartitionState:
+    """One partition (Slurm) or queue (LSF). ``max_time_s`` and ``max_nodes`` are None when
+    there is no limit."""
+
+    name: str
+    state: str
+    nodes: str
+    max_time_s: int | None
+    max_nodes: int | None
+    raw: str

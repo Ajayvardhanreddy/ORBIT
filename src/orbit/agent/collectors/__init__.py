@@ -17,6 +17,10 @@ if TYPE_CHECKING:
 
 def build_collectors(config: AgentConfig, adapter: SlurmAdapter) -> list[Collector]:
     """Every collector the agent runs, in the order it polls them each tick."""
-    from orbit.agent.collectors.recorder import NodeCollector
+    from orbit.agent.collectors.recorder import JobCollector, NodeCollector, PartitionCollector
 
-    return [NodeCollector(adapter, config.cell, config.commit)]
+    return [
+        NodeCollector(adapter, config.cell, config.commit),
+        JobCollector(adapter, config.cell, config.commit),
+        PartitionCollector(adapter, config.cell, config.commit),
+    ]
