@@ -53,6 +53,25 @@ def test_retry_until_gives_up_after_the_limit():
     assert 1.5 < time.monotonic() - started < 10
 
 
+@pytest.mark.parametrize("start_cs", [9900, 9950, 9999])
+def test_retry_until_never_gives_up_before_its_limit(start_cs):
+    """A fake clock in hundredths of a second drives date and sleep, so the test does not
+    depend on when in a second it starts. The deadline once came from whole seconds, and a
+    run that started at x.99 gave up after about one second of a two second limit."""
+    fake_clock = (
+        f"clock={start_cs}\n"
+        "date() { echo $((clock / 100)); }\n"
+        "sleep() { clock=$((clock + $1 * 100)); }\n"
+        "attempt() { clock=$((clock + 2)); return 1; }\n"
+    )
+    result = run(
+        fake_clock + 'retry_until 2 1 attempt || true; echo "waited $((clock - ' + str(start_cs) + '))"'
+    )
+    waited = int(result.stdout.split()[-1])
+    assert waited >= 200, f"gave up after {waited / 100} s of a 2 s limit"
+    assert waited <= 400
+
+
 def test_retry_until_keeps_trying_until_the_state_arrives(tmp_path):
     flag = tmp_path / "ready"
     result = run(f'(sleep 1; touch "{flag}") & retry_until 10 1 test -e "{flag}" && echo arrived')
