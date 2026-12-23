@@ -1,0 +1,9 @@
+{
+  "command": "sinfo --json",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "scrubbed": [],
+  "recorded_at": "2026-12-22T23:29:13Z",
+  "situation": "All four compute nodes idle. orbit is not in farm-users, the only group AllowGroups admits, so without -a both partitions and their nodes are hidden: sinfo is an empty list."
+}

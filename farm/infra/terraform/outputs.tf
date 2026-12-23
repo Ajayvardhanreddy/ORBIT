@@ -49,7 +49,10 @@ output "key_name" {
   value       = aws_key_pair.slurm.key_name
 }
 
+# Sensitive so apply does not print the operator's address. `terraform output -raw` still
+# returns it for make server-plan.
 output "allowed_ssh_cidr" {
   description = "The operator's /32, reused for SSH to the server host"
   value       = var.allowed_ssh_cidr
+  sensitive   = true
 }

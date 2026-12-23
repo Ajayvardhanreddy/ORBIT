@@ -159,6 +159,9 @@ exactly two values:
 
 Anything else prints `{"error": "unknown request"}` and exits 2.
 
+For `health`, exit 0 means the check ran. Whether it passed is the line's `ok`. On the lab a
+failing check printed `"ok": false` and the probe exited 0.
+
 ### Node probe output
 
 One JSON object:

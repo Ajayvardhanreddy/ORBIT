@@ -123,7 +123,7 @@ The evidence table is append-only. A correction is a new record, never an edit.
 | `job.state_change` | job | `before` and `after` (each: `state`, `reason`, `reason_class`), `nodes` | recorder |
 | `job.ended` | job | `state`, `exit_code`, `signal`, `nodes`, `start`, `end`, `req_mem_mb`, `max_rss_mb`, `oom_killed` | accounting |
 | `partition.changed` | partition | `before` and `after` (each: `state`, `nodes`, `max_time_s`, `max_nodes`) | recorder |
-| `health.check_run` | node | `ok`, `checks` (list of `name`, `ok`, `detail`), `action` (`none` or `drain`), `duration_ms` | journal |
+| `health.check_run` | node | `ok`, `checks` (list of `name`, `ok`, `detail`), `action` (`none` or `drain`), `duration_ms`. The line's own `ts`, the node's clock when the run started, becomes the record's `ts`. | journal |
 | `log.match` | node or cell | `pattern` (an id from the pattern list), `unit` | journal |
 | `config.revision` | config | `path`, `sha256`, `previous_sha256`, `diff`, `changed_keys` (list of `scope`, `key`, `before`, `after`) | confwatch |
 | `accounting.node_event` | node | `state`, `reason`, `start`, `end`, `user` | accounting |

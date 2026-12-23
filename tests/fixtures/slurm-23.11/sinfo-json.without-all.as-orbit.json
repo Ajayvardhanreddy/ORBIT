@@ -1,0 +1,30 @@
+{
+  "sinfo": [],
+  "meta": {
+    "plugin": {
+      "type": "",
+      "name": "",
+      "data_parser": "data_parser\/v0.0.40",
+      "accounting_storage": "accounting_storage\/slurmdbd"
+    },
+    "client": {
+      "source": "",
+      "user": "orbit",
+      "group": "orbit"
+    },
+    "command": [
+      "sinfo"
+    ],
+    "slurm": {
+      "version": {
+        "major": "23",
+        "micro": "4",
+        "minor": "11"
+      },
+      "release": "23.11.4",
+      "cluster": "mini-eda"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

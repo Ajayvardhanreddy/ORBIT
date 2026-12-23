@@ -1,0 +1,9 @@
+{
+  "command": "scontrol -a show node compute-04 --json",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-22T23:52:23Z",
+  "situation": "slurmd stopped with systemctl stop slurmd on compute-04 about 30 s earlier. State DOWN+NOT_RESPONDING, reason Not responding set by slurm. Other nodes idle or running drill jobs.",
+  "scrubbed": []
+}

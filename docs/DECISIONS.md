@@ -388,3 +388,26 @@ costs nothing to build, and it would have weakened the one promise D-15 makes.
 
 **Reopen if.** The server needs to reach a cell for a reason no outbound connection from
 the cell can serve.
+
+## D-28. ORBIT's users are refused at submit by association enforcement
+
+**Decision.** The farm sets `AccountingStorageEnforce=associations`. Only users with an
+accounting association may submit jobs. The bootstrap gives one to `ubuntu`, and root has
+one by default. `orbit` and `orbit-exec` get none. `AllowGroups=farm-users` stays on both
+partitions as a second line.
+
+**Why.** A job is a scheduler write, and ORBIT's users must not make one. On the Day 1 lab,
+`AllowGroups` alone did not refuse them: `sbatch` as `orbit` exited 0 and the job sat
+pending with a "not in group" reason, so it was in the queue. With association enforcement
+the same `sbatch` fails at once with `Invalid account or account/partition combination
+specified` and nothing is queued.
+
+**Considered.** `EnforcePartLimits=ALL`. Its manual entry says it rejects at submit and
+counts `AllowGroups`, but it also rejects every job over a partition limit at submit time.
+The fault lab needs such a job to sit pending, so it would remove a fault family.
+
+**Cost.** `AllowGroups` hides both partitions from `orbit`, so its `sinfo`, `squeue` and
+`scontrol show` see nothing without `-a`. The Day 2 recorder passes `-a` everywhere.
+
+**Reopen if.** A site needs ORBIT's users to hold an association for another reason, such as
+reading accounting with `PrivateData` set.

@@ -1,0 +1,10 @@
+{
+  "command": "scontrol show node compute-01 --json",
+  "run_as": "ubuntu",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "scrubbed": [],
+  "recorded_at": "2026-12-22T23:26:44Z",
+  "situation": "compute-01 drained by the health check through the test hook /tmp/slurm-force-fail, hook still present, other nodes idle. Day 1 drill on the four-node farm.",
+  "note": "Recorded as ubuntu, not as orbit. Run as orbit, the same command needs -a, or it returns no nodes."
+}

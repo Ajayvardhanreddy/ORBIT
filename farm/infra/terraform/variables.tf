@@ -7,6 +7,8 @@ variable "aws_region" {
 variable "allowed_ssh_cidr" {
   description = "Your public IP as a single-host CIDR, e.g. 1.2.3.4/32. Must be a /32; 0.0.0.0/0 is rejected."
   type        = string
+  # Sensitive so plans and applies never print the operator's address.
+  sensitive = true
 
   # Encode the security invariant in code, not just a comment: reject anything that
   # isn't a valid single-host (/32) CIDR — in particular a world-open 0.0.0.0/0.

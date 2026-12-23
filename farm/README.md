@@ -153,8 +153,8 @@ consecutive healthy checks, remediation, and sometimes human approval.
 
 ## What I built & tested
 
-Every scenario below was run on the earlier three-node cluster and its behavior observed and
-explained. ORBIT's Day 1 re-runs them on the four-node lab.
+Every scenario below was first run on the earlier three-node cluster. On 2026-12-22 they were
+re-run on the four-node lab (Slurm 23.11.4) and the table now says what that lab showed.
 
 | Capability | Trigger | Observed result |
 |---|---|---|
@@ -163,9 +163,9 @@ explained. ORBIT's Day 1 re-runs them on the four-node lab.
 | Resource contention | 3× `--exclusive` on 2 nodes | 2 `RUNNING`, 1 `PENDING (Resources)`; queued job **auto-starts** when a node frees |
 | Job arrays (throughput control) | `--array=0-19%2` | 20 tasks throttled to 2 concurrent (`JobArrayTaskLimit`) — **bounded concurrency, analogous to** (not the same mechanism as) a real license scheduler |
 | Dependency pipeline | `--dependency=afterok:` chain | synth → timing → verify run **strictly in order** even with idle nodes |
-| Failure propagation | synth `exit 1` | downstream jobs → `DependencyNeverSatisfied`; pipeline halts (don't verify a failed synth) |
-| Planned maintenance | `scontrol … State=DRAIN / RESUME` | new work avoids the node; running jobs are **not evicted** by the drain (a real fault could still fail them) |
-| Node failure | `systemctl stop slurmd` | node → `DOWN+NOT_RESPONDING` after `SlurmdTimeout`; **auto-recovers** on restart (`ReturnToService=2`) |
+| Failure propagation | synth `exit 1` | the job that depends on it shows `DependencyNeverSatisfied`; the one after that shows only `Dependency`. Both stay pending until someone cancels them; the pipeline halts (don't verify a failed synth) |
+| Planned maintenance | `scontrol … State=DRAIN / RESUME` | node shows `draining` (`MIXED+DRAIN`) while its job runs, then `drained`; new work avoids the node; running jobs are **not evicted** by the drain (a real fault could still fail them) |
+| Node failure | `systemctl stop slurmd` | `idle*` after 18 s, then `DOWN+NOT_RESPONDING` with reason `Not responding` at 29 s (`SlurmdTimeout=30`); **auto-recovers** about 1 s after restart (`ReturnToService=2`) |
 | Automated remediation | health check + injected fault | node **self-drains in ~30s**; controlled manual recovery |
 
 ---

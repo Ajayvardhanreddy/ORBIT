@@ -35,6 +35,9 @@ PROBE_AUTHORIZED_KEYS=/home/orbit-probe/.ssh/authorized_keys
 ORBIT_KNOWN_HOSTS=/var/lib/orbit-agent/known_hosts
 PROBE_OPTIONS='restrict,command="/usr/local/sbin/orbit-probe"'
 CLOUD_INIT_WAIT_S=900
+# A new instance refuses SSH until it has booted. The relay retries for this long.
+SSH_WAIT_S="${SSH_WAIT_S:-300}"
+SSH_RETRY_INTERVAL_S="${SSH_RETRY_INTERVAL_S:-5}"
 
 forget_hosts=no
 case "${1:-}" in
@@ -90,8 +93,28 @@ $compute_lines"
     rm -f "$KNOWN_HOSTS.old"
 fi
 
+# wait_for_ssh NAME HOST: retry until the host answers over SSH. A changed host key is not
+# fixed by waiting, so that stops the script at once.
+wait_for_ssh() {
+    local name="$1" host="$2" error status deadline=$((SECONDS + SSH_WAIT_S))
+    while :; do
+        status=0
+        error="$(on "$host" true 2>&1 >/dev/null)" || status=$?
+        # 255 is ssh's own failure. Any other status means the host answered.
+        [ "$status" -ne 255 ] && return 0
+        case "$error" in
+            *"Host key verification failed"* | *"REMOTE HOST IDENTIFICATION HAS CHANGED"*)
+                fail "$name: SSH failed. If the host was rebuilt on a reused address, run with --forget-hosts."
+                ;;
+        esac
+        ((SECONDS < deadline)) || fail "$name: no SSH after $SSH_WAIT_S s: $error"
+        sleep "$SSH_RETRY_INTERVAL_S"
+    done
+}
+
 say "waiting for cloud-init on every host (up to $CLOUD_INIT_WAIT_S s each)"
 while read -r name ip; do
+    wait_for_ssh "$name" "$ip"
     status=0
     on "$ip" sudo timeout "$CLOUD_INIT_WAIT_S" cloud-init status --wait >/dev/null || status=$?
     case "$status" in

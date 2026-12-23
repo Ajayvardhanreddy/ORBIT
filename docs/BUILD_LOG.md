@@ -90,3 +90,37 @@ Next:
 - Open: `tests/test_lab_lib.py::test_retry_until_gives_up_after_the_limit` failed once in
   about fifteen runs. `lib.sh` takes its deadline from whole seconds, so the wait can be
   shorter than the test's lower bound of 1.5 seconds. Fix it as a test of its own.
+
+## 2026-12-22, Day 1: a four-node farm that rebuilds with one command, and orbit-01
+
+Passed (every Day 1 acceptance check, details in scheduler-facts section 1.3):
+- Old three-node lab destroyed first, 2026-11-23: 13 resources, console checked empty.
+- `make farm-down` then `make farm-up`: four idle nodes in `eda` and `himem`, no hand step.
+- No secret in user data (IMDS hash as `orbit`, `orbit-exec` and from a job equals the
+  rendered template), in any log (`check-secret-not-logged.sh`, with `--self-test` proving
+  the scan finds the key on each host) or in state (`terraform state list`).
+- MUNGE key 0400 `munge:munge`, one hash everywhere. `srun -N2` and `sacct` work.
+- Health check: all three faults drain within 30 s with `[HC] <check>`, the drain line
+  reaches the controller, root and `orbit-probe` agree, a probe run leaves no trace.
+- `orbit` and `orbit-exec` cannot resume (`Invalid user id`) or submit (`Invalid account
+  or account/partition combination specified`). uids 2001, 2002, 2003 everywhere.
+- Probe key: node and health JSON only. `id`, a terminal and forwarding are refused.
+- `orbit-01`: own group, 8080 answers the controller only, no farm port answers it.
+- README drills re-run. Stop and start: same host keys and names, nodes idle in 90 s.
+- `make check`: 494 passed, none skipped.
+
+Not passed:
+- None. Open questions left in scheduler-facts: does the Ubuntu `munge` package make a key
+  at install, and how do slurmd newline escaping and logrotate treat `slurmd.log`.
+
+Seen on the lab:
+- `AllowGroups` alone queued `orbit`'s jobs. Fixed with association enforcement (D-28).
+- rsyslog `$RepeatedMsgReduction` dropped repeated health lines (4 of 13 arrived). Each
+  line now has `ts`; afterwards node and controller held the same 29 lines.
+- `orbit` sees no partition or node without `-a`. Day 2's recorder passes `-a`.
+- The relay now waits for SSH on new hosts. AWS rejects an apostrophe in a rule
+  description. Only the direct dependant of a failed job shows `DependencyNeverSatisfied`.
+
+Next:
+- After `make lab-start`, run `terraform apply -refresh-only` in `farm/infra/terraform` and
+  `deploy/aws` so the outputs have the new addresses. Then start Day 2.
