@@ -19,8 +19,10 @@ DEFAULT_CONFIG = "/etc/orbit/agent.toml"
 def main(argv: Sequence[str] | None = None) -> int:
     from orbit.agent.adapters.slurm import SlurmAdapter
     from orbit.agent.client import Client
+    from orbit.agent.collectors import build_collectors
     from orbit.agent.config import ConfigError, load_config
     from orbit.agent.runner import Agent
+    from orbit.agent.state import StateFile
 
     arguments = list(sys.argv[1:] if argv is None else argv)
     path = arguments[0] if arguments else DEFAULT_CONFIG
@@ -29,7 +31,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as error:
         print(f"orbit-agent: {path}: {error}", file=sys.stderr)
         return 2
-    agent = Agent(config, SlurmAdapter(), Client(config.server_url, config.token))
+    agent = Agent(
+        config,
+        Client(config.server_url, config.token),
+        build_collectors(config, SlurmAdapter()),
+        state=StateFile(config.state_dir / "collectors.json"),
+    )
     stop = threading.Event()
     for signal_number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signal_number, lambda *_: stop.set())

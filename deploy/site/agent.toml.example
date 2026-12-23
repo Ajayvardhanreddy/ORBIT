@@ -5,6 +5,7 @@ scheduler = "slurm"
 server_url = "http://10.20.1.20:8080"
 token_file = "/etc/orbit/agent.token"
 spool_dir = "/var/lib/orbit-agent/spool"
+state_dir = "/var/lib/orbit-agent/state"
 poll_seconds = 5
 commit = "0000000000ab"
 

@@ -29,6 +29,7 @@ class AgentConfig:
     token: str
     spool_dir: Path
     poll_seconds: float
+    state_dir: Path = field(default=Path("/var/lib/orbit-agent/state"))
     commit: str = "unknown"
     journal_paths: tuple[str, ...] = ()
     probe_user: str = "orbit-probe"
@@ -86,6 +87,7 @@ def load_config(path: str | Path) -> AgentConfig:
         server_url=server_url,
         token=_read_token(Path(text("token_file"))),
         spool_dir=Path(text("spool_dir")),
+        state_dir=Path(text("state_dir")) if "state_dir" in data else Path("/var/lib/orbit-agent/state"),
         poll_seconds=float(poll),
         commit=commit,
         journal_paths=tuple(str(item) for item in journal),

@@ -11,8 +11,11 @@ import pytest
 from orbit.agent.adapters.base import AdapterError
 from orbit.agent.adapters.slurm import SlurmAdapter, run_command
 from orbit.agent.client import ServerUnavailable
+from orbit.agent.collectors.base import Collector
+from orbit.agent.collectors.recorder import NodeCollector
 from orbit.agent.config import AgentConfig, ConfigError, load_config
 from orbit.agent.runner import Agent
+from orbit.agent.state import StateFile
 from orbit.core import tokens
 from orbit.core.evidence import check_record
 
@@ -67,7 +70,8 @@ def config(tmp_path: Path) -> AgentConfig:
 
 
 def agent(tmp_path: Path, commands: ScriptedCommands, server: FakeServer) -> Agent:
-    return Agent(config(tmp_path), SlurmAdapter(run=commands, scontrol="/usr/bin/scontrol"), server)
+    nodes = NodeCollector(SlurmAdapter(run=commands, scontrol="/usr/bin/scontrol"), "slurm-lab", "3f2c1ab")
+    return Agent(config(tmp_path), server, [nodes])
 
 
 def test_one_poll_runs_one_batched_command_with_all_and_ships_the_records(tmp_path):
@@ -84,7 +88,7 @@ def test_the_heartbeat_says_how_each_collector_is_doing(tmp_path):
     agent(tmp_path, ScriptedCommands(IDLE), server).tick(now=1000.0)
     (beat,) = server.heartbeats
     assert beat["commit"] == "3f2c1ab"
-    assert beat["collectors"] == {"recorder": "ok"}
+    assert beat["collectors"] == {"recorder.nodes": "ok"}
     assert beat["spool_pending"] == 0
 
 
@@ -98,14 +102,15 @@ def test_a_failing_command_is_one_gap_record_per_outage_not_one_per_poll(tmp_pat
     (gap,) = gaps
     assert gap["source"] == "slurm.scontrol"
     assert gap["subject"] == {"type": "cell", "id": "slurm-lab"}
-    assert gap["payload"]["collector"] == "recorder"
+    assert gap["payload"]["collector"] == "recorder.nodes"
+    assert gap["collector"] == "recorder@3f2c1ab"
     assert gap["payload"]["command"] == "scontrol -a show node --json"
     assert "Unable to contact" in gap["payload"]["error"]
     assert gap["payload"]["since"] == 1005.0
     assert check_record(gap) == []
     assert server.records[-1]["kind"] == "node.out_of_service"
-    assert server.heartbeats[1]["collectors"]["recorder"].startswith("failing")
-    assert server.heartbeats[-1]["collectors"]["recorder"] == "ok"
+    assert server.heartbeats[1]["collectors"]["recorder.nodes"].startswith("failing")
+    assert server.heartbeats[-1]["collectors"]["recorder.nodes"] == "ok"
 
 
 def test_a_server_outage_keeps_the_records_for_later(tmp_path):
@@ -117,6 +122,77 @@ def test_a_server_outage_keeps_the_records_for_later(tmp_path):
     server.down = False
     runner.tick(now=1005.0)
     assert [record["kind"] for record in server.records] == ["node.in_service"] * 4 + ["node.out_of_service"]
+
+
+class Counting(Collector):
+    """Writes nothing, counts its polls, and keeps the count as its place."""
+
+    name = "counting"
+    label = "counting"
+    every = 60.0
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.count = 0
+        self.seen: list[int] = []
+
+    def command(self) -> str:
+        return "count"
+
+    def poll(self, now: float) -> list[dict]:
+        self.count += 1
+        return []
+
+    def notice(self, records: list[dict]) -> None:
+        self.seen.append(len(records))
+
+    def save(self) -> dict:
+        return {"count": self.count}
+
+    def restore(self, saved: dict) -> None:
+        self.count = saved.get("count", 0)
+
+
+def test_a_collector_polls_only_when_its_turn_comes(tmp_path):
+    counting = Counting()
+    runner = Agent(config(tmp_path), FakeServer(), [counting])
+    for second in (0, 30, 59, 60, 61, 125):
+        runner.tick(now=1000.0 + second)
+    assert counting.count == 3
+
+
+def test_a_later_collector_sees_the_records_of_the_earlier_ones_in_the_same_tick(tmp_path):
+    counting = Counting()
+    nodes = NodeCollector(SlurmAdapter(run=ScriptedCommands(IDLE), scontrol="scontrol"), "slurm-lab", "x1y2")
+    Agent(config(tmp_path), FakeServer(), [nodes, counting]).tick(now=1000.0)
+    assert counting.seen == [4]
+
+
+def test_places_are_saved_after_each_tick_and_restored_by_the_next_agent(tmp_path):
+    state = StateFile(tmp_path / "state" / "collectors.json")
+    first = Counting()
+    runner = Agent(config(tmp_path), FakeServer(), [first], state=state)
+    runner.tick(now=1000.0)
+    runner.tick(now=1100.0)
+    assert json.loads(state.path.read_text()) == {"counting": {"count": 2}}
+    second = Counting()
+    Agent(config(tmp_path), FakeServer(), [second], state=StateFile(state.path))
+    assert second.count == 2
+
+
+def test_an_unreadable_state_file_is_set_aside_and_the_agent_starts_fresh(tmp_path, capsys):
+    path = tmp_path / "collectors.json"
+    path.write_text("not json")
+    fresh = Counting()
+    Agent(config(tmp_path), FakeServer(), [fresh], state=StateFile(path))
+    assert fresh.count == 0
+    assert (tmp_path / "collectors.unreadable").read_text() == "not json"
+    assert "set aside" in capsys.readouterr().err
+
+
+def test_two_collectors_with_one_name_are_refused(tmp_path):
+    with pytest.raises(ValueError, match="share a name"):
+        Agent(config(tmp_path), FakeServer(), [Counting(), Counting()])
 
 
 def test_run_command_returns_output_and_turns_every_failure_into_an_adapter_error():

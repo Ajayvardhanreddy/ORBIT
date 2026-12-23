@@ -1,8 +1,5 @@
 """The recorder: scheduler state, polled in one batch, recorded when it changes.
 
-Nodes so far. Jobs and partitions are not built yet: they wait for recorded ``squeue`` and
-``scontrol show partition`` output from the lab.
-
 What counts as a change for a node:
 
 - Out of service: its mode, note, who set it, when, its flags, or whether jobs still run on
@@ -20,6 +17,8 @@ from __future__ import annotations
 from typing import Any
 
 from orbit.agent.adapters.base import NodeState
+from orbit.agent.adapters.slurm import SlurmAdapter
+from orbit.agent.collectors.base import Collector
 from orbit.core.evidence import make_record
 
 _BUSY_WORDS = {"ALLOCATED", "MIXED", "IDLE", "COMPLETING"}
@@ -78,3 +77,22 @@ class NodeRecorder:
                 )
             )
         return records
+
+
+class NodeCollector(Collector):
+    """Nodes, from one ``scontrol -a show node --json`` per poll."""
+
+    name = "recorder.nodes"
+    label = "recorder"
+    source = "slurm.scontrol"
+
+    def __init__(self, adapter: SlurmAdapter, cell: str, commit: str) -> None:
+        super().__init__()
+        self._adapter = adapter
+        self._recorder = NodeRecorder(cell=cell, collector=f"{self.label}@{commit}")
+
+    def command(self) -> str:
+        return " ".join(["scontrol", *self._adapter.node_command()[1:]])
+
+    def poll(self, now: float) -> list[dict[str, Any]]:
+        return self._recorder.observe(self._adapter.nodes(), observed_at=now)

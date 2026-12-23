@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from orbit.agent.adapters.slurm import SlurmAdapter
 from orbit.agent.client import Client
+from orbit.agent.collectors.recorder import NodeCollector
 from orbit.agent.config import AgentConfig
 from orbit.agent.runner import Agent
 from orbit.core import tokens
@@ -90,8 +91,12 @@ def test_a_drain_seen_by_the_agent_is_in_the_server_timeline(world):
     store, server, config = world
     agent = Agent(
         config,
-        SlurmAdapter(run=Scripted(IDLE, DRAINED), scontrol="scontrol"),
         Client(config.server_url, config.token, opener=server),
+        [
+            NodeCollector(
+                SlurmAdapter(run=Scripted(IDLE, DRAINED), scontrol="scontrol"), "slurm-lab", "3f2c1ab"
+            )
+        ],
     )
     agent.tick(now=1797981990.0)
     agent.tick(now=1797982000.0)
@@ -99,7 +104,7 @@ def test_a_drain_seen_by_the_agent_is_in_the_server_timeline(world):
     assert [record["kind"] for record in timeline] == ["node.in_service", "node.out_of_service"]
     assert timeline[1]["payload"]["note"] == "[HC] forced_failure"
     (cell,) = store.cells()
-    assert cell["heartbeats"]["agent"]["body"]["collectors"] == {"recorder": "ok"}
+    assert cell["heartbeats"]["agent"]["body"]["collectors"] == {"recorder.nodes": "ok"}
 
 
 def test_the_server_away_for_two_minutes_loses_nothing_and_duplicates_nothing(world):
@@ -107,8 +112,8 @@ def test_the_server_away_for_two_minutes_loses_nothing_and_duplicates_nothing(wo
     outputs = [IDLE] * 10 + [DRAINED] * 20
     agent = Agent(
         config,
-        SlurmAdapter(run=Scripted(*outputs), scontrol="scontrol"),
         Client(config.server_url, config.token, opener=server),
+        [NodeCollector(SlurmAdapter(run=Scripted(*outputs), scontrol="scontrol"), "slurm-lab", "3f2c1ab")],
     )
     agent.tick(now=1797981000.0)
     server.down = True
