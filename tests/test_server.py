@@ -220,3 +220,85 @@ def test_the_server_reads_its_settings_from_the_environment():
         "ORBIT_LISTEN": "0.0.0.0:8080",
     }
     assert settings({"ORBIT_LISTEN": "127.0.0.1:9000"})["ORBIT_LISTEN"] == "127.0.0.1:9000"
+
+
+def kind_record(kind: str, source: str, payload: dict, subject=("node", "compute-01")) -> dict:
+    return evidence.make_record(
+        cell="slurm-lab",
+        source=source,
+        kind=kind,
+        subject=subject,
+        payload=payload,
+        collector="spoof@3f2c1ab",
+        observed_at=1.0,
+        ts=1.0,
+    )
+
+
+FORGED_BY_AGENT = [
+    kind_record(
+        "verify.check",
+        "orbit.server",
+        {"check": "health_check_passes", "passed": True},
+        ("plan", "PLAN-0001"),
+    ),
+    kind_record("model.call", "orbit.server", {"outcome": "ok"}, ("investigation", "INV-0001")),
+    kind_record("exec.action", "orbit.exec", {"action": "resume"}, ("plan", "PLAN-0001")),
+    kind_record(
+        "exec.refusal",
+        "orbit.exec",
+        {"reason_code": "state_changed", "checked_by": "exec"},
+        ("plan", "PLAN-0001"),
+    ),
+    kind_record("node.in_service", "orbit.exec", {"native_state": "IDLE"}),
+]
+
+
+@pytest.mark.parametrize("forged", FORGED_BY_AGENT, ids=lambda r: f"{r['kind']}-from-{r['source']}")
+def test_an_agent_token_cannot_write_what_only_the_executor_or_the_server_writes(client, forged):
+    """A stolen agent token must not be able to forge a passed verification or an action."""
+    response = client.post("/v1/cells/slurm-lab/evidence", json={"records": [forged]}, headers=auth(AGENT))
+    assert response.status_code == 403
+    assert forged["kind"] in response.text or forged["source"] in response.text
+
+
+@pytest.mark.parametrize(
+    "forged",
+    [
+        kind_record("node.in_service", "slurm.scontrol", {"native_state": "IDLE"}),
+        kind_record("verify.check", "orbit.server", {"check": "x", "passed": True}, ("plan", "PLAN-0001")),
+        kind_record("exec.action", "orbit.server", {"action": "resume"}, ("plan", "PLAN-0001")),
+    ],
+    ids=["node-state", "verify-check", "exec-action-as-server"],
+)
+def test_an_exec_token_writes_only_its_own_kinds_from_its_own_source(client, forged):
+    response = client.post("/v1/cells/slurm-lab/evidence", json={"records": [forged]}, headers=auth(EXEC))
+    assert response.status_code == 403
+
+
+def test_an_exec_token_may_write_its_own_records(client):
+    allowed = kind_record(
+        "exec.refusal",
+        "orbit.exec",
+        {"reason_code": "state_changed", "checked_by": "exec"},
+        ("plan", "PLAN-0001"),
+    )
+    response = client.post("/v1/cells/slurm-lab/evidence", json={"records": [allowed]}, headers=auth(EXEC))
+    assert response.status_code == 200
+
+
+def test_a_request_body_over_the_limit_is_refused_before_it_is_read(client):
+    from orbit.server.app import MAX_BODY_BYTES
+
+    big = b'{"records": [' + b" " * (MAX_BODY_BYTES + 1) + b"]}"
+    response = client.post(
+        "/v1/cells/slurm-lab/evidence",
+        content=big,
+        headers={**auth(AGENT), "Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+
+
+def test_a_heartbeat_over_its_limit_is_refused(client):
+    response = client.post("/v1/cells/slurm-lab/heartbeat", json={"pad": "x" * 20000}, headers=auth(AGENT))
+    assert response.status_code == 413

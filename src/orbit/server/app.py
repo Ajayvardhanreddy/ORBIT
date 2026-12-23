@@ -9,18 +9,54 @@ their own cell only. Nothing here connects to a cell: agents and executors conne
 
 from __future__ import annotations
 
+import json
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from orbit.core.evidence import KINDS, SUBJECT_TYPES
+from orbit.core.evidence import KINDS, SUBJECT_TYPES, check_record
 from orbit.server.auth import Identity, TokenBook
 from orbit.store import Store, StoreError
 
 MAX_BATCH = 1000
+# A full batch is 1000 records of at most 8 KB of raw text plus their payloads.
+MAX_BODY_BYTES = 12 * 1024 * 1024
+MAX_HEARTBEAT_BYTES = 16 * 1024
+
+# Who may write which evidence, from the "Written by" column of docs/DATA_CONTRACTS.md
+# section 2.2. verify.check and model.call are written by the server itself and never
+# accepted over HTTP, so no token can forge a passed verification.
+AGENT_KINDS = frozenset(
+    {
+        "node.out_of_service", "node.in_service", "job.seen", "job.state_change", "job.ended",
+        "partition.changed", "health.check_run", "log.match", "config.revision",
+        "accounting.node_event", "probe.node", "probe.health_check", "collector.gap",
+    }
+)  # fmt: skip
+EXEC_KINDS = frozenset({"exec.observed", "exec.action", "exec.refusal", "collector.gap"})
+SERVER_SOURCES = frozenset({"orbit.server"})
+EXEC_SOURCES = frozenset({"orbit.exec"})
+
+
+def writing_problems(role: str, records: list[Any]) -> list[str]:
+    """Records this role may not write, one sentence each."""
+    problems = []
+    for number, item in enumerate(records):
+        if not isinstance(item, dict):
+            continue
+        kind, source = item.get("kind"), item.get("source")
+        if role == "agent":
+            allowed = kind in AGENT_KINDS and source not in SERVER_SOURCES | EXEC_SOURCES
+        else:
+            allowed = kind in EXEC_KINDS and source in EXEC_SOURCES
+        if not allowed:
+            problems.append(
+                f"record {number}: the {role} role may not write kind {kind} from source {source}"
+            )
+    return problems
 
 
 def identity(request: Request) -> Identity:
@@ -41,6 +77,18 @@ def create_app(store: Store, book: TokenBook, clock: Callable[[], float] = time.
     app = FastAPI(title="orbit-server", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.tokens = book
 
+    @app.middleware("http")
+    async def limit_body(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        if request.method == "POST":
+            length = request.headers.get("content-length")
+            if length is None or not length.isdigit():
+                return JSONResponse({"detail": "a POST needs a Content-Length"}, status_code=411)
+            if int(length) > MAX_BODY_BYTES:
+                return JSONResponse(
+                    {"detail": f"at most {MAX_BODY_BYTES} bytes per request"}, status_code=413
+                )
+        return await call_next(request)
+
     def allow(who: Identity, roles: tuple[str, ...], cell: str | None = None) -> None:
         if who.role not in roles:
             raise HTTPException(403, f"the {who.role} role cannot do this")
@@ -59,6 +107,16 @@ def create_app(store: Store, book: TokenBook, clock: Callable[[], float] = time.
             raise HTTPException(422, {"problems": ["records: must be a list"]})
         if len(records) > MAX_BATCH:
             raise HTTPException(413, f"at most {MAX_BATCH} records per batch")
+        invalid = [
+            f"record {number}: " + "; ".join(found)
+            for number, item in enumerate(records)
+            if (found := check_record(item))
+        ]
+        if invalid:
+            raise HTTPException(422, {"problems": invalid})
+        forbidden = writing_problems(who.role, records)
+        if forbidden:
+            raise HTTPException(403, {"problems": forbidden})
         problems = [
             f"record {number}: cell is {item.get('cell')!r}, not {cell!r}"
             for number, item in enumerate(records)
@@ -75,6 +133,8 @@ def create_app(store: Store, book: TokenBook, clock: Callable[[], float] = time.
     @app.post("/v1/cells/{cell}/heartbeat")
     def heartbeat(cell: str, body: dict[str, Any], who: Who) -> dict[str, bool]:
         allow(who, ("agent", "exec"), cell)
+        if len(json.dumps(body)) > MAX_HEARTBEAT_BYTES:
+            raise HTTPException(413, f"a heartbeat is at most {MAX_HEARTBEAT_BYTES} bytes")
         try:
             store.record_heartbeat(cell, who.role, body)
         except StoreError as error:

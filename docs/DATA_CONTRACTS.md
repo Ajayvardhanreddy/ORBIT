@@ -505,6 +505,15 @@ transport is plain HTTP inside the VPC (see `DECISIONS.md`, D-06).
 The operator token lets someone ask for an investigation or queue a plan. It cannot approve.
 Approving needs the signing key, which never reaches the server.
 
+Evidence is accepted by role, following the "Written by" column of section 2.2. An agent
+token may send the recorder, journal, confwatch, accounting and nodeprobe kinds and
+`collector.gap`, from any source but `orbit.exec` and `orbit.server`. An exec token may send
+`exec.observed`, `exec.action`, `exec.refusal` and `collector.gap`, from `orbit.exec` only.
+`verify.check` and `model.call` are written by the server itself and never accepted over
+HTTP, so no token can forge a passed verification. A record that breaks the contract is a
+422; one the role may not write is a 403. A request body is at most 12 MiB and a heartbeat
+16 KiB.
+
 ## 8. Model stage
 
 Input: the rules verdict and these read-only tools, each limited to the investigation's cell
