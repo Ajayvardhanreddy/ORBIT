@@ -411,3 +411,20 @@ The fault lab needs such a job to sit pending, so it would remove a fault family
 
 **Reopen if.** A site needs ORBIT's users to hold an association for another reason, such as
 reading accounting with `PrivateData` set.
+
+## D-29. A token is made where it is used, and only its hash travels
+
+**Decision.** Each bearer token is generated on the machine that uses it: the agent's token
+on the admin host by the installer, kept 0600 by `orbit`; the operator's token on the
+operator's laptop. The server's token file holds only the SHA-256 of each token, with its
+role and, for an agent or an executor, its cell. The owner chose this on 2026-12-22.
+
+**Why.** D-22 keeps secrets off command lines, out of user data and out of Terraform state.
+A token made on the server would have to be copied by hand to where it is used, through a
+terminal. A token made where it is used never leaves that machine. A copy of the server's
+disk holds hashes, which do not authenticate.
+
+**Considered.** Making every token on the server and copying it out. Simpler to explain,
+and every token would cross at least two machines and a screen.
+
+**Reopen if.** Tokens give way to TLS client certificates, as D-06 says a real site needs.
