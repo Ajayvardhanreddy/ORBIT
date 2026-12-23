@@ -45,6 +45,7 @@ A subject says what a record or a document is about:
 
 `type` is one of `node`, `job`, `partition`, `config`, `cell`, `investigation`, `plan`. A job
 id is the scheduler's own, as a string. An array task is `"1234_7"`.
+A config's id is the file's absolute path, such as `/etc/slurm/slurm.conf`.
 
 ### 1.4 Canonical JSON
 
@@ -579,6 +580,9 @@ poll_seconds = 5
 [journal]
 health_logs = ["/var/log/remote/*/slurm-healthcheck.log"]   # forwarded health check lines
 units = ["slurmctld"]                                      # journald units matched against the log patterns
+
+[confwatch]
+paths = ["/etc/slurm/slurm.conf"]   # absolute, at most 128 characters each
 
 [probe]
 user = "orbit-probe"

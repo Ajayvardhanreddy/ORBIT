@@ -245,6 +245,8 @@ def test_the_config_from_the_contract_loads(tmp_path):
         ({"journal.health_logs": '["relative/*.log"]'}, "journal.health_logs"),
         ({"journal.units": '["slurmctld; id"]'}, "journal.units"),
         ({"journal.units": '"slurmctld"'}, "journal.units"),
+        ({"confwatch.paths": '["slurm.conf"]'}, "confwatch.paths"),
+        ({"confwatch.paths": json.dumps(["/" + "x" * 128])}, "confwatch.paths"),
     ],
 )
 def test_a_bad_config_is_refused_with_the_field_named(tmp_path, changes, problem):

@@ -34,6 +34,7 @@ class AgentConfig:
     commit: str = "unknown"
     health_logs: tuple[str, ...] = ("/var/log/remote/*/slurm-healthcheck.log",)
     journal_units: tuple[str, ...] = ("slurmctld",)
+    config_paths: tuple[str, ...] = ("/etc/slurm/slurm.conf",)
     probe_user: str = "orbit-probe"
     probe_key: Path = field(default=Path("/var/lib/orbit-agent/probe_key"))
 
@@ -92,6 +93,12 @@ def load_config(path: str | Path) -> AgentConfig:
         raise ConfigError("journal.health_logs: a list of absolute paths, globs allowed")
     if not isinstance(units, list) or not all(isinstance(item, str) and _UNIT.match(item) for item in units):
         raise ConfigError("journal.units: a list of systemd unit names such as slurmctld")
+    confwatch = data.get("confwatch", {})
+    config_paths = confwatch.get("paths", ["/etc/slurm/slurm.conf"]) if isinstance(confwatch, dict) else None
+    if not isinstance(config_paths, list) or not all(
+        isinstance(item, str) and item.startswith("/") and len(item) <= 128 for item in config_paths
+    ):
+        raise ConfigError("confwatch.paths: a list of absolute paths of at most 128 characters")
     probe = data.get("probe", {})
     return AgentConfig(
         cell=cell,
@@ -104,6 +111,7 @@ def load_config(path: str | Path) -> AgentConfig:
         commit=commit,
         health_logs=tuple(health_logs),
         journal_units=tuple(units),
+        config_paths=tuple(config_paths),
         probe_user=str(probe.get("user", "orbit-probe")),
         probe_key=Path(probe.get("ssh_key", "/var/lib/orbit-agent/probe_key")),
     )
