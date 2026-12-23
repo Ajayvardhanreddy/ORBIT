@@ -205,6 +205,11 @@ def test_run_command_returns_output_and_turns_every_failure_into_an_adapter_erro
         run_command([sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.2)
 
 
+def test_commands_run_in_utc_so_slurm_times_mean_one_thing():
+    output = run_command([sys.executable, "-c", "import os; print(os.environ['TZ'])"], timeout=10)
+    assert output.strip() == "UTC"
+
+
 def write_config(tmp_path: Path, token_mode: int = 0o600, **changes: str) -> Path:
     token_path = tmp_path / "agent.token"
     token_path.write_text(tokens.new_token() + "\n")

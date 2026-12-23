@@ -145,6 +145,13 @@ a running state at its start time, one into an ended state at its end time. A ch
 pending reason has no time from the scheduler, so it is timed when it was seen. A job's
 `request.mem_mb` and `request.time_limit_s` are null when the scheduler does not say.
 
+`job.ended.max_rss_mb` is the job's largest per-step peak memory as accounting stored it,
+which on Slurm 23.11 is `steps[].tres.requested.max` for `mem`, in bytes, shown in MB. An
+`accounting.node_event` is written when an event is first seen, timed at its start, and
+again when it gains an end. Its `user` is what accounting stored, which is not always who
+asked (scheduler-facts 1.4). The agent runs scheduler commands with `TZ=UTC`, so the
+wall-clock times they take and print are UTC.
+
 The first log patterns: `slurmctld.node_not_responding`, `slurmctld.invalid_registration`,
 `kernel.oom_kill`, `slurmd.oom_event`. A pattern is a named regular expression kept in one
 file, with a recorded log line as its test.

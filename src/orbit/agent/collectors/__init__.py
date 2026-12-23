@@ -20,6 +20,7 @@ def build_collectors(config: AgentConfig, adapter: SlurmAdapter) -> list[Collect
     import shutil
 
     from orbit.agent.adapters.slurm import run_command
+    from orbit.agent.collectors.accounting import EndedJobCollector, NodeEventCollector
     from orbit.agent.collectors.confwatch import ConfigCollector
     from orbit.agent.collectors.journal import HealthLogCollector, JournalCollector
     from orbit.agent.collectors.recorder import JobCollector, NodeCollector, PartitionCollector
@@ -35,4 +36,6 @@ def build_collectors(config: AgentConfig, adapter: SlurmAdapter) -> list[Collect
             for unit in config.journal_units
         ),
         ConfigCollector(config.config_paths, config.state_dir, config.cell, config.commit),
+        EndedJobCollector(adapter, config.cell, config.commit),
+        NodeEventCollector(adapter, config.cell, config.commit),
     ]

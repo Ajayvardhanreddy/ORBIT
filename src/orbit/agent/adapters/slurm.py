@@ -11,10 +11,13 @@ rest flags. Times are objects ``{"set", "infinite", "number"}``, where 0 means n
 
 from __future__ import annotations
 
+import calendar
 import json
+import os
 import re
 import shutil
 import subprocess
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -26,7 +29,9 @@ __all__ = [
     "NodeState",
     "PartitionState",
     "SlurmAdapter",
+    "parse_ended_jobs",
     "parse_jobs",
+    "parse_node_events",
     "parse_nodes",
     "parse_partitions",
     "reason_class",
@@ -262,12 +267,124 @@ def parse_partitions(text: str) -> list[PartitionState]:
     return partitions
 
 
+_EVENT_HEADER = ["Cluster", "NodeName", "TimeStart", "TimeEnd", "State", "Reason", "User"]
+_MIB = 1024 * 1024
+
+
+def utc_text(epoch: float) -> str:
+    """Epoch seconds as the local time Slurm's clients read and print. The agent runs its
+    commands with TZ=UTC, so this is UTC on any host."""
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(epoch))
+
+
+def _utc_epoch(text: str) -> int | None:
+    if text in ("", "Unknown", "None"):
+        return None
+    try:
+        return calendar.timegm(time.strptime(text, "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        raise AdapterError(f"sacctmgr show event: {text!r} is not a time") from None
+
+
+def _tres_count(items: object, kind: str) -> int | None:
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, dict) and item.get("type") == kind and isinstance(item.get("count"), int):
+                return item["count"]
+    return None
+
+
+def parse_ended_jobs(text: str) -> list[dict[str, Any]]:
+    """Read ``sacct --json -a``: the jobs that have ended, as job.ended payloads with ``id``
+    and ``raw``. Memory requested is ``tres.requested`` in MB. Peak memory is the largest
+    ``steps[].tres.requested.max`` mem count, in bytes (TRESUsageInMax), shown in MB."""
+    data = load_json(text, "sacct")
+    items = data.get("jobs")
+    if not isinstance(items, list):
+        raise AdapterError("sacct: no jobs list in the output")
+    ended = []
+    for job in items:
+        if not isinstance(job, dict) or not isinstance(job.get("job_id"), int):
+            raise AdapterError("sacct: a job has no numeric job_id")
+        times = job.get("time") or {}
+        end = times.get("end") if isinstance(times.get("end"), int) else 0
+        states = (job.get("state") or {}).get("current")
+        if not end or not isinstance(states, list) or not states:
+            continue
+        array = job.get("array") or {}
+        array_job, task = array.get("job_id"), _number(array.get("task_id"))
+        job_id = (
+            f"{array_job}_{task}"
+            if isinstance(array_job, int) and array_job and task is not None
+            else str(job["job_id"])
+        )
+        exit_code = job.get("exit_code") or {}
+        peaks = [
+            _tres_count(((step.get("tres") or {}).get("requested") or {}).get("max"), "mem")
+            for step in job.get("steps") or []
+            if isinstance(step, dict)
+        ]
+        peak = max((value for value in peaks if value is not None), default=None)
+        start = times.get("start") if isinstance(times.get("start"), int) and times.get("start") else None
+        ended.append(
+            {
+                "id": job_id,
+                "state": "+".join(str(state) for state in states),
+                "exit_code": _number(exit_code.get("return_code")),
+                "signal": _number((exit_code.get("signal") or {}).get("id")),
+                "nodes": _text(job.get("nodes")),
+                "start": start,
+                "end": end,
+                "req_mem_mb": _tres_count((job.get("tres") or {}).get("requested"), "mem"),
+                "max_rss_mb": round(peak / _MIB, 2) if peak is not None else None,
+                "oom_killed": "OUT_OF_MEMORY" in states,
+                "raw": json.dumps(job, sort_keys=True, separators=(",", ":")),
+            }
+        )
+    return ended
+
+
+def parse_node_events(text: str) -> list[dict[str, Any]]:
+    """Read ``sacctmgr show event Start=... -P``: node events, cluster events left out.
+    Times are UTC because the agent runs its commands with TZ=UTC."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines or lines[0].split("|") != _EVENT_HEADER:
+        raise AdapterError("sacctmgr show event: the header is not " + "|".join(_EVENT_HEADER))
+    events = []
+    for line in lines[1:]:
+        fields = line.split("|")
+        if len(fields) != len(_EVENT_HEADER):
+            raise AdapterError(
+                f"sacctmgr show event: a row has {len(fields)} fields, not {len(_EVENT_HEADER)}"
+            )
+        row = dict(zip(_EVENT_HEADER, fields, strict=True))
+        if not row["NodeName"]:
+            continue
+        events.append(
+            {
+                "node": row["NodeName"],
+                "state": row["State"],
+                "reason": row["Reason"] or None,
+                "start": _utc_epoch(row["TimeStart"]),
+                "end": _utc_epoch(row["TimeEnd"]),
+                "user": row["User"] or None,
+            }
+        )
+    return events
+
+
 def run_command(argv: list[str], timeout: float) -> str:
     """Run one read-only client command with an argument list, never a shell. Every
-    failure, including a missing program, becomes an AdapterError naming the command."""
+    failure, including a missing program, becomes an AdapterError naming the command.
+
+    The command runs with TZ=UTC. Slurm's clients read and print wall-clock times in the
+    local zone (``sacct -S``, ``sacctmgr show event``), so this makes them UTC on any host."""
     shown = " ".join(argv)
+    environment = {**os.environ, "TZ": "UTC"}
     try:
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        result = subprocess.run(
+            argv, capture_output=True, text=True, timeout=timeout, check=False, env=environment
+        )
     except FileNotFoundError:
         raise AdapterError(f"{shown}: program not found") from None
     except subprocess.TimeoutExpired:
@@ -290,10 +407,14 @@ class SlurmAdapter:
         scontrol: str | None = None,
         timeout: float = 30.0,
         squeue: str | None = None,
+        sacct: str | None = None,
+        sacctmgr: str | None = None,
     ) -> None:
         self._run = run
         self._scontrol = scontrol or shutil.which("scontrol") or "/usr/bin/scontrol"
         self._squeue = squeue or shutil.which("squeue") or "/usr/bin/squeue"
+        self._sacct = sacct or shutil.which("sacct") or "/usr/bin/sacct"
+        self._sacctmgr = sacctmgr or shutil.which("sacctmgr") or "/usr/bin/sacctmgr"
         self._timeout = timeout
 
     def node_command(self) -> list[str]:
@@ -313,3 +434,15 @@ class SlurmAdapter:
 
     def partitions(self) -> list[PartitionState]:
         return parse_partitions(self._run(self.partition_command(), self._timeout))
+
+    def ended_job_command(self, since: float) -> list[str]:
+        return [self._sacct, "--json", "-a", "-S", utc_text(since)]
+
+    def ended_jobs(self, since: float) -> list[dict[str, Any]]:
+        return parse_ended_jobs(self._run(self.ended_job_command(since), self._timeout))
+
+    def node_event_command(self, since: float) -> list[str]:
+        return [self._sacctmgr, "show", "event", f"Start={utc_text(since)}", "-P"]
+
+    def node_events(self, since: float) -> list[dict[str, Any]]:
+        return parse_node_events(self._run(self.node_event_command(since), self._timeout))
