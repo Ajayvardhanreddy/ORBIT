@@ -1,8 +1,9 @@
 """Entry point of the ``orbit`` command.
 
-Only ``version`` and ``doctor`` do anything yet. Every other command is registered with its
-help text and the build day it arrives on, so the command surface in the docs and the one
-in the code cannot drift apart unnoticed.
+``version``, ``doctor`` and the evidence commands (``status``, ``timeline``, ``show``,
+``export``, ``token``) are built. Every other command is registered with its help text and
+the build day it arrives on, so the command surface in the docs and the one in the code
+cannot drift apart unnoticed.
 """
 
 from __future__ import annotations
@@ -12,14 +13,10 @@ import sys
 from collections.abc import Sequence
 
 from orbit import __version__
-from orbit.cli import doctor
+from orbit.cli import doctor, evidence
 
 # command -> (build day in docs/BUILD_PLAN.md, one-line help)
 PLANNED: dict[str, tuple[int, str]] = {
-    "status": (2, "Show each cell, its agent and executor, and the executor's mode."),
-    "timeline": (2, "Print the evidence timeline of a job or a node, one record per line."),
-    "show": (2, "Print one evidence record by id."),
-    "export": (2, "Write an evidence window as JSON lines, for replay with no cluster."),
     "why": (4, "Investigate a job or a node and print the cited report."),
     "plan": (6, "Turn an investigation into a frozen recovery plan and show its hash."),
     "approve": (6, "Sign one plan with your SSH key."),
@@ -43,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
         "doctor",
         help="Check this machine: Python, ssh-keygen, an approval signature round trip, lab tools.",
     )
+    evidence.add_parsers(commands)
     for name, (day, text) in PLANNED.items():
         planned = commands.add_parser(name, help=f"{text} (Day {day}, not built yet)")
         planned.add_argument("args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
@@ -60,6 +58,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if options.command == "doctor":
         return doctor.main()
+    if hasattr(options, "handler"):
+        return evidence.run(options)
     day, _ = PLANNED[options.command]
     print(
         f"orbit {options.command}: not built yet. It arrives on Day {day} of docs/BUILD_PLAN.md.",
