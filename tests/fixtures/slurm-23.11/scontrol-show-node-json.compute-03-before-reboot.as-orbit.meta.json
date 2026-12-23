@@ -1,0 +1,9 @@
+{
+  "command": "scontrol -a show node compute-03 --json",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T20:58:41Z",
+  "situation": "compute-03 idle, seconds after sudo systemctl reboot was sent, before it went down.",
+  "scrubbed": []
+}

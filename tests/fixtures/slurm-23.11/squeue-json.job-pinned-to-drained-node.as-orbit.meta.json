@@ -1,0 +1,10 @@
+{
+  "command": "squeue --json -a",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T20:56:37Z",
+  "situation": "Job 40, submitted as ubuntu with -w compute-01 while compute-01 was drained by the health check, pending. Job 41 in eda had just completed on compute-02.",
+  "scrubbed": [],
+  "note": "squeue's text output showed the reason as 'ReqNodeNotAvail, UnavailableNodes:compute-01'. The JSON has state_reason ReqNodeNotAvail and required_nodes compute-01."
+}

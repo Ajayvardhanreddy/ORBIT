@@ -54,6 +54,28 @@ def test_a_node_whose_slurmd_stopped_is_lost():
     assert node.set_by == "slurm"
 
 
+def test_a_health_drain_keeps_the_first_failing_run_as_its_start():
+    """Recorded 150 s and six failing runs after the hook was made. Each run asked for the
+    drain again, and Slurm kept the time of the first."""
+    text = (FIXTURES / "scontrol-show-node-json.drained-by-hc-150s.as-orbit.json").read_text()
+    (node,) = slurm.parse_nodes(text)
+    assert node.mode == "closed"
+    assert node.since == 1798059229
+
+
+def test_a_fast_reboot_leaves_the_node_in_service_with_only_its_boot_time_changed():
+    name = "scontrol-show-node-json.compute-03-{}.as-orbit.json"
+    before = json.loads((FIXTURES / name.format("before-reboot")).read_text())
+    after_text = (FIXTURES / name.format("after-fast-reboot")).read_text()
+    (node,) = slurm.parse_nodes(after_text)
+    assert node.mode is None and node.native_state == "IDLE"
+    after = json.loads(after_text)
+    assert after["nodes"][0]["boot_time"]["number"] > before["nodes"][0]["boot_time"]["number"]
+    recorder = NodeRecorder(cell="slurm-lab", collector="recorder@test")
+    recorder.observe(slurm.parse_nodes(json.dumps(before)), observed_at=1798059521.0)
+    assert recorder.observe([node], observed_at=1798059542.0) == []
+
+
 def test_idle_nodes_are_in_service_with_no_note():
     nodes = slurm.parse_nodes(IDLE)
     assert [node.name for node in nodes] == ["compute-01", "compute-02", "compute-03", "compute-04"]

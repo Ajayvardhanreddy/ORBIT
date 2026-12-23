@@ -1,0 +1,9 @@
+{
+  "command": "scontrol -a show node compute-03 --json",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T20:59:02Z",
+  "situation": "compute-03 back about 20 s after sudo systemctl reboot. Still IDLE with no reason. Only boot_time changed. Slurm logged nothing and wrote no event.",
+  "scrubbed": []
+}
