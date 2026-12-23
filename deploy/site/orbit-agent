@@ -1,0 +1,14 @@
+#!/usr/bin/python3 -I
+"""Launcher for orbit-agent on a scheduler admin host, installed at /opt/orbit/bin/orbit-agent.
+
+-I runs Python isolated: no environment variables, no user site, and no current folder on the
+path. The only code it adds is the root-owned copy of the package in /opt/orbit/lib.
+"""
+
+import sys
+
+sys.path.insert(0, "/opt/orbit/lib")
+
+from orbit.agent.__main__ import main  # noqa: E402 the path is set just above
+
+sys.exit(main())

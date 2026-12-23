@@ -1,0 +1,16 @@
+# /etc/orbit/agent.toml, root-owned, 0644. install-agent.sh writes it from these values.
+# The fields are described in docs/DATA_CONTRACTS.md section 9.
+cell = "slurm-lab"
+scheduler = "slurm"
+server_url = "http://10.20.1.20:8080"
+token_file = "/etc/orbit/agent.token"
+spool_dir = "/var/lib/orbit-agent/spool"
+poll_seconds = 5
+commit = "0000000000ab"
+
+[journal]
+paths = ["/var/log/remote/*/slurm-healthcheck.log", "/var/log/slurm/slurmctld.log"]
+
+[probe]
+user = "orbit-probe"
+ssh_key = "/var/lib/orbit-agent/probe_key"

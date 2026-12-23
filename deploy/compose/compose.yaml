@@ -1,0 +1,31 @@
+# orbit-server on orbit-01. Started by make server-deploy.
+#
+# One replica only: one process writes the evidence store.
+# Port 8080 is published on the host, and the host's security group admits it from the
+# controller only (D-27). The operator reaches it through an SSH tunnel (make tunnel).
+# The token file holds SHA-256 hashes, never tokens (D-29). It is mounted read-only.
+name: orbit
+
+services:
+  orbit-server:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Dockerfile
+    image: orbit-server:local
+    restart: unless-stopped
+    env_file: orbit.env
+    ports:
+      - "8080:8080"
+    volumes:
+      - orbit-data:/var/lib/orbit
+      - /etc/orbit-server/tokens.toml:/etc/orbit-server/tokens.toml:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  orbit-data:

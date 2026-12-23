@@ -1,0 +1,16 @@
+# The server's token file: /etc/orbit-server/tokens.toml on orbit-01, root-owned, 0644.
+#
+# It holds SHA-256 hashes, never tokens (docs/DECISIONS.md D-29). Each token is made on the
+# machine that uses it, with `orbit token new`, which prints an entry like these.
+# Add one with: make server-token < entry.toml   (then the server restarts to read it)
+
+[[token]]
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+role = "agent"
+cell = "slurm-lab"
+name = "slurm-lab agent on controller"
+
+[[token]]
+sha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+role = "operator"
+name = "aj on the laptop"
