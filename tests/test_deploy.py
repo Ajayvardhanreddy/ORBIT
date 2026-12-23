@@ -88,25 +88,37 @@ def test_deploys_ship_only_committed_files():
         assert not re.search(r"(?<![\w-])rm\s", recipe.group(1))
 
 
-def add_token_check(entry: str) -> subprocess.CompletedProcess[str]:
-    """Run the entry check that add-token.sh runs on orbit-01, on one input."""
+def add_token_check(entry: str, token_file: Path) -> subprocess.CompletedProcess[str]:
+    """Run the check and write that add-token.sh runs on orbit-01, against a local file."""
     text = (COMPOSE / "add-token.sh").read_text()
-    code = re.search(r"python3 -I -c '\n(.*?)\n'\)", text, re.S)
+    code = re.search(r"<<'CHECK'\n(.*?)\nCHECK\n", text, re.S)
     assert code, "the check moved"
     return subprocess.run(
-        [shutil.which("python3") or "python3", "-I", "-c", code.group(1)],
-        input=entry,
+        [shutil.which("python3") or "python3", "-I", "-", str(token_file)],
+        input=code.group(1).replace("sys.stdin.read()", repr(entry)),
         capture_output=True,
         text=True,
         timeout=30,
     )
 
 
-def test_add_token_takes_one_hash_entry():
-    entry = '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "agent"\ncell = "slurm-lab"\n'
-    result = add_token_check(entry)
+GOOD_AGENT = (
+    '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "agent"\ncell = "slurm-lab"\nname = "controller"\n'
+)
+
+
+def test_add_token_takes_one_hash_entry_and_the_server_can_load_the_result(tmp_path):
+    pytest.importorskip("fastapi")
+    from orbit.server.auth import TokenBook
+
+    token_file = tmp_path / "tokens.toml"
+    result = add_token_check(GOOD_AGENT, token_file)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[0] == "[[token]]"
+    operator = '[[token]]\nsha256 = "' + "b" * 64 + '"\nrole = "operator"\n'
+    assert add_token_check(operator, token_file).returncode == 0
+    TokenBook.load(token_file)
+    assert token_file.read_text().count("[[token]]") == 2
+    assert "already" in add_token_check(GOOD_AGENT, token_file).stdout
 
 
 @pytest.mark.parametrize(
@@ -114,17 +126,43 @@ def test_add_token_takes_one_hash_entry():
     [
         "orbit_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG\n",
         '[[token]]\ntoken = "orbit_abc"\nrole = "agent"\n',
-        '[[token]]\nsha256 = "abc"\nrole = "agent"\n',
+        '[[token]]\nsha256 = "abc"\nrole = "agent"\ncell = "slurm-lab"\n',
         '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "root"\n',
+        '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "agent"\n',
+        '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "agent"\ncell = "Slurm Lab"\n',
+        '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "viewer"\ncell = "slurm-lab"\n',
+        '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "viewer"\nname = \'x\\\\\'\n',
+        '[[token]]\nsha256 = "'
+        + "a" * 64
+        + '"\nrole = "viewer"\nname = "orbit_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG"\n',
+        '[[token]]\nsha256 = "' + "a" * 64 + '"\nrole = "viewer"\ncell = 5\n',
         '[[token]]\nsha256 = "'
         + "a" * 64
         + '"\nrole = "viewer"\n[[token]]\nsha256 = "'
         + "b" * 64
         + '"\nrole = "viewer"\n',
     ],
+    ids=[
+        "a-bare-token",
+        "token-field",
+        "short-hash",
+        "unknown-role",
+        "agent-without-cell",
+        "bad-cell",
+        "viewer-with-cell",
+        "backslash-name",
+        "token-in-name",
+        "number-cell",
+        "two-entries",
+    ],
 )
-def test_add_token_refuses_anything_else_so_a_pasted_token_is_never_stored(entry):
-    assert add_token_check(entry).returncode != 0
+def test_add_token_refuses_anything_else_and_leaves_the_file_alone(tmp_path, entry):
+    token_file = tmp_path / "tokens.toml"
+    assert add_token_check(GOOD_AGENT, token_file).returncode == 0
+    before = token_file.read_text()
+    assert add_token_check(entry, token_file).returncode != 0
+    assert token_file.read_text() == before
+    assert not (tmp_path / "tokens.toml.new").exists()
 
 
 @pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck is not installed")
