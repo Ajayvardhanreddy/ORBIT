@@ -110,17 +110,24 @@ def test_lab_ssh_checks_the_host_key_by_name_so_a_new_address_is_not_trusted(tar
 
 
 def add_token_check(entry: str, token_file: Path) -> subprocess.CompletedProcess[str]:
-    """Run the check and write that add-token.sh runs on orbit-01, against a local file."""
-    text = (COMPOSE / "add-token.sh").read_text()
-    code = re.search(r"<<'CHECK'\n(.*?)\nCHECK\n", text, re.S)
-    assert code, "the check moved"
+    """Run the check that add-token.sh runs on orbit-01, the same file, with the entry on
+    standard input as the Makefile sends it, against a local token file."""
     return subprocess.run(
-        [shutil.which("python3") or "python3", "-I", "-", str(token_file)],
-        input=code.group(1).replace("sys.stdin.read()", repr(entry)),
+        [shutil.which("python3") or "python3", "-I", str(COMPOSE / "add-token.py"), str(token_file)],
+        input=entry,
         capture_output=True,
         text=True,
         timeout=30,
     )
+
+
+def test_add_token_hands_its_standard_input_to_the_check():
+    """A heredoc that feeds the program to python3 takes standard input, and the entry then
+    never arrives. That broke the first real server-token run."""
+    text = (COMPOSE / "add-token.sh").read_text()
+    calls = [line for line in text.splitlines() if "python3" in line and not line.lstrip().startswith("#")]
+    assert calls == ['python3 -I "$COMPOSE_DIR/add-token.py" "$TOKENS"']
+    assert "<<" not in text
 
 
 GOOD_AGENT = (
