@@ -15,6 +15,7 @@ from pathlib import Path
 SCHEDULERS = ("slurm",)
 _CELL = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 _COMMIT = re.compile(r"^[0-9a-z]{4,40}$")
+_UNIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$")
 
 
 class ConfigError(ValueError):
@@ -31,7 +32,8 @@ class AgentConfig:
     poll_seconds: float
     state_dir: Path = field(default=Path("/var/lib/orbit-agent/state"))
     commit: str = "unknown"
-    journal_paths: tuple[str, ...] = ()
+    health_logs: tuple[str, ...] = ("/var/log/remote/*/slurm-healthcheck.log",)
+    journal_units: tuple[str, ...] = ("slurmctld",)
     probe_user: str = "orbit-probe"
     probe_key: Path = field(default=Path("/var/lib/orbit-agent/probe_key"))
 
@@ -79,7 +81,17 @@ def load_config(path: str | Path) -> AgentConfig:
     commit = data.get("commit", "unknown")
     if not isinstance(commit, str) or not _COMMIT.match(commit):
         raise ConfigError("commit: 4 to 40 lower-case letters and digits, such as a short git hash")
-    journal = data.get("journal", {}).get("paths", [])
+    journal = data.get("journal", {})
+    if not isinstance(journal, dict):
+        raise ConfigError("journal: must be a table")
+    health_logs = journal.get("health_logs", ["/var/log/remote/*/slurm-healthcheck.log"])
+    units = journal.get("units", ["slurmctld"])
+    if not isinstance(health_logs, list) or not all(
+        isinstance(item, str) and item.startswith("/") for item in health_logs
+    ):
+        raise ConfigError("journal.health_logs: a list of absolute paths, globs allowed")
+    if not isinstance(units, list) or not all(isinstance(item, str) and _UNIT.match(item) for item in units):
+        raise ConfigError("journal.units: a list of systemd unit names such as slurmctld")
     probe = data.get("probe", {})
     return AgentConfig(
         cell=cell,
@@ -90,7 +102,8 @@ def load_config(path: str | Path) -> AgentConfig:
         state_dir=Path(text("state_dir")) if "state_dir" in data else Path("/var/lib/orbit-agent/state"),
         poll_seconds=float(poll),
         commit=commit,
-        journal_paths=tuple(str(item) for item in journal),
+        health_logs=tuple(health_logs),
+        journal_units=tuple(units),
         probe_user=str(probe.get("user", "orbit-probe")),
         probe_key=Path(probe.get("ssh_key", "/var/lib/orbit-agent/probe_key")),
     )

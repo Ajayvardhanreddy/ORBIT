@@ -17,10 +17,20 @@ if TYPE_CHECKING:
 
 def build_collectors(config: AgentConfig, adapter: SlurmAdapter) -> list[Collector]:
     """Every collector the agent runs, in the order it polls them each tick."""
+    import shutil
+
+    from orbit.agent.adapters.slurm import run_command
+    from orbit.agent.collectors.journal import HealthLogCollector, JournalCollector
     from orbit.agent.collectors.recorder import JobCollector, NodeCollector, PartitionCollector
 
+    journalctl = shutil.which("journalctl") or "/usr/bin/journalctl"
     return [
         NodeCollector(adapter, config.cell, config.commit),
         JobCollector(adapter, config.cell, config.commit),
         PartitionCollector(adapter, config.cell, config.commit),
+        HealthLogCollector(config.health_logs, config.cell, config.commit),
+        *(
+            JournalCollector(unit, run_command, journalctl, config.cell, config.commit)
+            for unit in config.journal_units
+        ),
     ]

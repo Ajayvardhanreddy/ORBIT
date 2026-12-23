@@ -10,7 +10,8 @@ poll_seconds = 5
 commit = "0000000000ab"
 
 [journal]
-paths = ["/var/log/remote/*/slurm-healthcheck.log", "/var/log/slurm/slurmctld.log"]
+health_logs = ["/var/log/remote/*/slurm-healthcheck.log"]
+units = ["slurmctld"]
 
 [probe]
 user = "orbit-probe"

@@ -23,7 +23,7 @@ RAW_LIMIT = 8192
 SOURCES = (
     "slurm.scontrol", "slurm.squeue", "slurm.sacct", "slurm.sacctmgr", "slurm.conf",
     "lsf.bhosts", "lsf.bjobs", "lsf.badmin",
-    "syslog", "probe", "orbit.agent", "orbit.exec", "orbit.server",
+    "syslog", "journald", "probe", "orbit.agent", "orbit.exec", "orbit.server",
 )  # fmt: skip
 KINDS = (
     "node.out_of_service", "node.in_service",

@@ -104,7 +104,7 @@ first run artifact is committed. Until then a change keeps the number and gets a
 | Field | Meaning |
 |---|---|
 | `id`, `cell`, `ts`, `observed_at` | See section 1. |
-| `source` | Where the fact came from: `slurm.scontrol`, `slurm.squeue`, `slurm.sacct`, `slurm.sacctmgr`, `slurm.conf`, `lsf.bhosts`, `lsf.bjobs`, `lsf.badmin`, `syslog`, `probe`, `orbit.agent` (the agent itself, for example a `collector.gap` from its spool), `orbit.exec`, `orbit.server`. |
+| `source` | Where the fact came from: `slurm.scontrol`, `slurm.squeue`, `slurm.sacct`, `slurm.sacctmgr`, `slurm.conf`, `lsf.bhosts`, `lsf.bjobs`, `lsf.badmin`, `syslog` (a forwarded log file), `journald` (a unit's journal on the admin host), `probe`, `orbit.agent` (the agent itself, for example a `collector.gap` from its spool), `orbit.exec`, `orbit.server`. |
 | `kind` | One of the kinds in 2.2. |
 | `subject` | What the record is about. |
 | `payload` | Normalised fields. The same kind has the same payload on every scheduler. |
@@ -577,7 +577,8 @@ state_dir = "/var/lib/orbit-agent/state"
 poll_seconds = 5
 
 [journal]
-paths = ["/var/log/remote/*/slurm-healthcheck.log", "/var/log/slurm/slurmctld.log"]
+health_logs = ["/var/log/remote/*/slurm-healthcheck.log"]   # forwarded health check lines
+units = ["slurmctld"]                                      # journald units matched against the log patterns
 
 [probe]
 user = "orbit-probe"

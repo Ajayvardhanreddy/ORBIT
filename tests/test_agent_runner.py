@@ -229,6 +229,9 @@ def test_the_config_from_the_contract_loads(tmp_path):
     assert loaded.poll_seconds == 5
     assert tokens.looks_like_token(loaded.token)
     assert loaded.commit == "unknown"
+    assert loaded.health_logs == ("/var/log/remote/*/slurm-healthcheck.log",)
+    assert loaded.journal_units == ("slurmctld",)
+    assert str(loaded.state_dir) == "/var/lib/orbit-agent/state"
 
 
 @pytest.mark.parametrize(
@@ -239,6 +242,9 @@ def test_the_config_from_the_contract_loads(tmp_path):
         ({"server_url": '"file:///x"'}, "server_url"),
         ({"poll_seconds": "0"}, "poll_seconds"),
         ({"commit": '"not a commit!"'}, "commit"),
+        ({"journal.health_logs": '["relative/*.log"]'}, "journal.health_logs"),
+        ({"journal.units": '["slurmctld; id"]'}, "journal.units"),
+        ({"journal.units": '"slurmctld"'}, "journal.units"),
     ],
 )
 def test_a_bad_config_is_refused_with_the_field_named(tmp_path, changes, problem):
