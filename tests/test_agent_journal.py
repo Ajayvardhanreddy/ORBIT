@@ -78,23 +78,23 @@ def health(root: Path) -> HealthLogCollector:
 def test_the_first_run_starts_at_the_end_and_then_records_every_new_run(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:3]})
     collector = health(tmp_path)
-    assert collector.poll(1000.0) == []
+    assert collector.poll(1798060000.0) == []
     write_logs(tmp_path, {"compute-01": PASSING[3:]})
-    records = collector.poll(1005.0)
+    records = collector.poll(1798060005.0)
     assert [record["ts"] for record in records] == [1798050349, 1798050379]
     assert all(record["kind"] == "health.check_run" and record["source"] == "syslog" for record in records)
     assert all(record["subject"] == {"type": "node", "id": "compute-01"} for record in records)
     assert all(check_record(record) == [] for record in records)
     assert records[0]["raw"] == PASSING[3]
-    assert collector.poll(1010.0) == []
+    assert collector.poll(1798060010.0) == []
 
 
 def test_a_node_folder_that_appears_later_is_read_from_its_start(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:1]})
     collector = health(tmp_path)
-    collector.poll(1000.0)
+    collector.poll(1798060000.0)
     write_logs(tmp_path, {"compute-02": DRAINS[:1]})
-    (record,) = collector.poll(1005.0)
+    (record,) = collector.poll(1798060005.0)
     assert record["subject"]["id"] == "compute-02"
     assert record["payload"]["action"] == "drain"
 
@@ -102,48 +102,48 @@ def test_a_node_folder_that_appears_later_is_read_from_its_start(tmp_path):
 def test_a_line_still_being_written_waits_for_its_end(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:1]})
     collector = health(tmp_path)
-    collector.poll(1000.0)
+    collector.poll(1798060000.0)
     path = tmp_path / "compute-01" / "slurm-healthcheck.log"
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(PASSING[1][:50])
-    assert collector.poll(1005.0) == []
+    assert collector.poll(1798060005.0) == []
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(PASSING[1][50:] + "\n")
-    (record,) = collector.poll(1010.0)
+    (record,) = collector.poll(1798060010.0)
     assert record["raw"] == PASSING[1]
 
 
 def test_a_rotated_log_is_read_again_from_its_start(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:3]})
     collector = health(tmp_path)
-    collector.poll(1000.0)
+    collector.poll(1798060000.0)
     path = tmp_path / "compute-01" / "slurm-healthcheck.log"
     os.replace(path, path.with_suffix(".log.1"))
     write_logs(tmp_path, {"compute-01": PASSING[3:4]})
-    (record,) = collector.poll(1005.0)
+    (record,) = collector.poll(1798060005.0)
     assert record["ts"] == 1798050349
 
 
 def test_the_place_in_each_log_survives_a_restart(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:2]})
     first = health(tmp_path)
-    first.poll(1000.0)
+    first.poll(1798060000.0)
     write_logs(tmp_path, {"compute-01": PASSING[2:3]})
     second = health(tmp_path)
     second.restore(json.loads(json.dumps(first.save())))
-    (record,) = second.poll(1005.0)
+    (record,) = second.poll(1798060005.0)
     assert record["raw"] == PASSING[2]
 
 
 def test_a_bad_line_is_a_gap_record_and_the_good_lines_still_count(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:1]})
     collector = health(tmp_path)
-    collector.poll(1000.0)
+    collector.poll(1798060000.0)
     write_logs(
         tmp_path,
         {"compute-01": ["2026-12-23T18:30:00+00:00 compute-01 slurm-healthcheck: {broken", PASSING[1]]},
     )
-    run, gap = collector.poll(1005.0)
+    run, gap = collector.poll(1798060005.0)
     assert gap["kind"] == "collector.gap"
     assert gap["payload"]["collector"] == "journal.health"
     assert "1 line(s) refused" in gap["payload"]["error"] and "JSON" in gap["payload"]["error"]
@@ -153,7 +153,7 @@ def test_a_bad_line_is_a_gap_record_and_the_good_lines_still_count(tmp_path):
 
 def test_no_log_at_all_is_an_error_so_the_loop_writes_a_gap(tmp_path):
     with pytest.raises(AdapterError, match="no file matches"):
-        health(tmp_path).poll(1000.0)
+        health(tmp_path).poll(1798060000.0)
 
 
 @pytest.mark.parametrize(
@@ -351,13 +351,13 @@ def test_a_hostlist_that_cannot_be_read_is_a_gap_not_a_cell_wide_match():
 def test_a_health_log_that_is_a_symlink_is_not_followed(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:1]})
     collector = health(tmp_path)
-    collector.poll(1000.0)
+    collector.poll(1798060000.0)
     secret = tmp_path / "secret"
     secret.write_text("orbit_" + "s" * 40 + "\n")
     log = tmp_path / "compute-02" / "slurm-healthcheck.log"
     log.parent.mkdir()
     log.symlink_to(secret)
-    (gap,) = collector.poll(1005.0)
+    (gap,) = collector.poll(1798060005.0)
     assert gap["kind"] == "collector.gap"
     assert "orbit_" not in json.dumps(gap)
 
@@ -370,9 +370,9 @@ def test_a_health_log_owned_by_someone_else_is_refused(tmp_path):
         commit="x1y2",
         owners={os.getuid() + 1},
     )
-    collector.poll(1000.0)
+    collector.poll(1798060000.0)
     write_logs(tmp_path, {"compute-01": PASSING[1:2]})
-    (gap,) = collector.poll(1005.0)
+    (gap,) = collector.poll(1798060005.0)
     assert gap["kind"] == "collector.gap"
     assert "owned by" in gap["payload"]["error"]
 
@@ -380,9 +380,9 @@ def test_a_health_log_owned_by_someone_else_is_refused(tmp_path):
 def test_a_flood_of_bad_lines_is_one_gap_with_a_count_and_a_short_sample(tmp_path):
     write_logs(tmp_path, {"compute-01": PASSING[:1]})
     collector = health(tmp_path)
-    collector.poll(1000.0)
+    collector.poll(1798060000.0)
     write_logs(tmp_path, {"compute-01": ["garbage " + "g" * 600] + ["garbage " + "g" * 160] * 4999})
-    (gap,) = collector.poll(1005.0)
+    (gap,) = collector.poll(1798060005.0)
     assert "5000 line(s) refused" in gap["payload"]["error"]
     assert len(gap["raw"]) <= 200
 
@@ -398,3 +398,13 @@ def test_a_long_check_detail_is_cut():
     line = DRAINS[0].replace("root disk at 93%, limit 90%", "x" * 5000)
     payload, _ = parse_health_line(line, "compute-02")
     assert max(len(check["detail"]) for check in payload["checks"]) <= 500
+
+
+def test_a_health_line_timed_well_after_it_was_read_is_refused(tmp_path):
+    write_logs(tmp_path, {"compute-01": PASSING[:1]})
+    collector = health(tmp_path)
+    collector.poll(1798050000.0)
+    write_logs(tmp_path, {"compute-01": [PASSING[1].replace('"ts": 1798050289', '"ts": 1798090289')]})
+    (gap,) = collector.poll(1798050300.0)
+    assert gap["kind"] == "collector.gap"
+    assert "after it was read" in gap["payload"]["error"]

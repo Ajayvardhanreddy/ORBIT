@@ -40,6 +40,7 @@ _HEALTH_LINE = re.compile(rf"^(?P<time>\S+) (?P<host>{_NODE}) slurm-healthcheck:
 _NODE_NAME = re.compile(rf"^{_NODE}$")
 READ_LIMIT = 1 << 20
 REFUSED_SAMPLE = 200
+MAX_AHEAD_S = 300  # a node's clock may run ahead a little, a forged line far more
 MAX_TS = 1 << 33  # epoch seconds, the year 2242
 MAX_DETAIL = 500
 
@@ -171,6 +172,9 @@ class HealthLogCollector(Collector):
                 payload, ts = parse_health_line(line, node)
             except ValueError as error:
                 refused.append((str(error), line))
+                continue
+            if ts > now + MAX_AHEAD_S:
+                refused.append((f"ts {ts} is more than {MAX_AHEAD_S} s after it was read", line))
                 continue
             record = make_record(
                 cell=self._cell,

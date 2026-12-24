@@ -109,7 +109,7 @@ first run artifact is committed. Until then a change keeps the number and gets a
 | `kind` | One of the kinds in 2.2. |
 | `subject` | What the record is about. |
 | `payload` | Normalised fields. The same kind has the same payload on every scheduler. |
-| `raw` | The scheduler or log text the payload was read from, cut at 8 KB. Reports quote it. |
+| `raw` | The scheduler or log text the payload was read from, cut at 8192 characters. Reports quote it. |
 | `collector` | Collector name and the git commit of the agent that wrote it. |
 
 The evidence table is append-only. A correction is a new record, never an edit.

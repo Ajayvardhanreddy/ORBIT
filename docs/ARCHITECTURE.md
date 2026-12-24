@@ -552,6 +552,9 @@ Two import rules are tested, not just stated:
 | Executor is down | `orbit apply` stays in `apply_requested` until the approval expires. Nothing runs late. |
 | Clock skew between laptop and admin host | Approvals carry an expiry. The wrapper allows 60 seconds of skew and refuses beyond it. |
 | A person changes a node between the wrapper's read of it and its command (Slurm) | Not prevented. `scontrol update` has no compare-and-set, so a drain made in that window is undone by the resume. The agent records both changes. A known limit, stated in `sbin/README.md`. |
+| A process on a compute node sends health check lines for its own node | Lines for another node are refused: the folder, the line's host and its body must name the same node. A line for its own node is accepted, because rsyslog's TCP input takes lines from any process on a compute node, so a job could add passing runs to its own node's `health_check_passes`. A line timed more than five minutes after it was read is refused. A known limit, written in `farm/scripts/slurm-healthcheck.sh`. Closing it needs a forwarding path a job cannot use. Not built. |
+| A forwarded log is rotated by renaming it | The new file is read from its start. Lines written to the old file after the agent's last read are not read. A known limit. |
+| The agent's state file is lost or cannot be read | It is set aside and a `collector.gap` says so. The collectors start fresh, so some records may repeat and some may be missed. |
 | Someone edits the plan after approval | The hash no longer matches. The executor refuses and records `plan_hash_mismatch`. |
 | Node state changes between plan and apply | The executor's live re-check fails. It refuses and records `state_changed`. |
 | The fault returns after a resume | The health check drains the node again within one interval. The verifier fails, the inverse action is requested, and a person is told. |
