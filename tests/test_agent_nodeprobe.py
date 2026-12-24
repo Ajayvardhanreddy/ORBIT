@@ -186,3 +186,15 @@ def test_at_most_two_nodes_are_probed_in_one_poll(tmp_path):
     collector.notice([out_of_service(f"compute-0{number}") for number in range(1, 5)])
     assert [record["subject"]["id"] for record in collector.poll(1000.0)] == ["compute-01", "compute-02"]
     assert [record["subject"]["id"] for record in collector.poll(1005.0)] == ["compute-03", "compute-04"]
+
+
+@pytest.mark.parametrize("port", ["true", "70000", "0", '"6818"'])
+def test_a_port_out_of_range_from_the_probe_falls_back_to_the_daemon_default(tmp_path, port):
+    asked: list[int] = []
+    answer = RUNNING.replace('"port": 6818', f'"port": {port}')
+    ssh = FakeSsh({("compute-01", "node"): answer, ("compute-01", "health"): AdapterError("ssh: exit 1")})
+    collector = probe(tmp_path, ssh)
+    collector._connect = lambda host, port, timeout: asked.append(port) or False
+    collector.notice([out_of_service("compute-01")])
+    collector.poll(1000.0)
+    assert asked == [6818]

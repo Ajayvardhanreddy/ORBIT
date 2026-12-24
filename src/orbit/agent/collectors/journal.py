@@ -36,6 +36,15 @@ _NODE = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 _HEALTH_LINE = re.compile(rf"^(?P<time>\S+) (?P<host>{_NODE}) slurm-healthcheck: (?P<body>\{{.*)$")
 _NODE_NAME = re.compile(rf"^{_NODE}$")
 READ_LIMIT = 1 << 20
+MAX_TS = 1 << 33  # epoch seconds, the year 2242
+MAX_DETAIL = 500
+
+
+def _check(check: dict[str, Any]) -> dict[str, Any]:
+    kept = {key: check[key] for key in ("name", "ok", "detail") if key in check}
+    if isinstance(kept.get("detail"), str):
+        kept["detail"] = kept["detail"][:MAX_DETAIL]
+    return kept
 
 
 def parse_health_body(body: object, node: str) -> tuple[dict[str, Any], int]:
@@ -47,8 +56,8 @@ def parse_health_body(body: object, node: str) -> tuple[dict[str, Any], int]:
     if body.get("node") != node:
         raise ValueError(f"the body's node {body.get('node')!r} is not {node!r}")
     ts = body.get("ts")
-    if not isinstance(ts, int) or isinstance(ts, bool) or ts <= 0:
-        raise ValueError("the body has no ts in epoch seconds")
+    if not isinstance(ts, int) or isinstance(ts, bool) or not 0 < ts < MAX_TS:
+        raise ValueError("the body's ts is not epoch seconds in range")
     if not isinstance(body.get("ok"), bool):
         raise ValueError("the body's ok is not true or false")
     checks = body.get("checks")
@@ -56,12 +65,12 @@ def parse_health_body(body: object, node: str) -> tuple[dict[str, Any], int]:
         raise ValueError("the body has no list of checks")
     payload: dict[str, Any] = {
         "ok": body["ok"],
-        "checks": [{key: check[key] for key in ("name", "ok", "detail") if key in check} for check in checks],
+        "checks": [_check(check) for check in checks],
     }
     if body.get("action") in ("none", "drain"):
         payload["action"] = body["action"]
     duration = body.get("duration_ms")
-    if isinstance(duration, int) and not isinstance(duration, bool) and duration >= 0:
+    if isinstance(duration, int) and not isinstance(duration, bool) and 0 <= duration < MAX_TS:
         payload["duration_ms"] = duration
     return payload, ts
 

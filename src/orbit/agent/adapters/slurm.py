@@ -21,7 +21,9 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from orbit.agent.adapters.base import AdapterError, JobState, NodeState, PartitionState
+from orbit.agent.adapters.base import AdapterError, CommandError, JobState, NodeState, PartitionState
+
+MAX_OUTPUT = 64 * 1024 * 1024
 
 __all__ = [
     "AdapterError",
@@ -382,19 +384,22 @@ def run_command(argv: list[str], timeout: float) -> str:
     shown = " ".join(argv)
     environment = {**os.environ, "TZ": "UTC"}
     try:
-        result = subprocess.run(
-            argv, capture_output=True, text=True, timeout=timeout, check=False, env=environment
-        )
+        result = subprocess.run(argv, capture_output=True, timeout=timeout, check=False, env=environment)
     except FileNotFoundError:
         raise AdapterError(f"{shown}: program not found") from None
     except subprocess.TimeoutExpired:
         raise AdapterError(f"{shown}: timed out after {timeout} s") from None
     except OSError as error:
         raise AdapterError(f"{shown}: {error.strerror}") from None
+    # A job name or a path can hold any byte. Bytes that are not UTF-8 are replaced, not fatal.
+    stdout = result.stdout.decode("utf-8", errors="replace")
+    stderr = result.stderr.decode("utf-8", errors="replace")
     if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip()[:500]
-        raise AdapterError(f"{shown}: exit {result.returncode}: {detail}")
-    return result.stdout
+        detail = (stderr or stdout).strip()[:500]
+        raise CommandError(f"{shown}: exit {result.returncode}: {detail}", result.returncode, stderr)
+    if len(stdout) > MAX_OUTPUT:
+        raise AdapterError(f"{shown}: printed more than {MAX_OUTPUT} characters")
+    return stdout
 
 
 class SlurmAdapter:

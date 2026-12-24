@@ -328,3 +328,87 @@ def test_the_entry_point_stops_at_once_on_a_bad_config(tmp_path, capsys):
 
     assert main([str(tmp_path / "missing.toml")]) == 2
     assert "cannot read" in capsys.readouterr().err
+
+
+class Broken(Collector):
+    """A collector with a bug: it raises something that is not an AdapterError."""
+
+    name = "broken"
+    label = "broken"
+
+    def command(self) -> str:
+        return "broken"
+
+    def poll(self, now: float) -> list[dict]:
+        raise OverflowError("int too large to convert to float")
+
+
+def test_a_collector_that_crashes_is_a_gap_and_the_agent_keeps_going(tmp_path):
+    server = FakeServer()
+    nodes = NodeCollector(
+        SlurmAdapter(run=ScriptedCommands(IDLE), scontrol="scontrol"), "slurm-lab", "3f2c1ab"
+    )
+    runner = Agent(config(tmp_path), server, [Broken(), nodes])
+    runner.tick(now=1000.0)
+    runner.tick(now=1005.0)
+    gaps = [record for record in server.records if record["kind"] == "collector.gap"]
+    assert len(gaps) == 1
+    assert gaps[0]["payload"]["collector"] == "broken"
+    assert "OverflowError" in gaps[0]["payload"]["error"]
+    assert [record["kind"] for record in server.records].count("node.in_service") == 4
+    assert server.heartbeats[-1]["collectors"]["broken"].startswith("failing")
+
+
+class Huge(Malformed):
+    name = "huge"
+
+    def poll(self, now: float) -> list[dict]:
+        from orbit.core.evidence import make_record
+
+        return [
+            make_record(
+                cell="slurm-lab", source="slurm.conf", kind="config.revision",
+                subject=("config", "/etc/x.conf"),
+                payload={"path": "/etc/x.conf", "sha256": "0" * 64, "previous_sha256": None,
+                         "diff": "x" * 600_000, "changed_keys": []},
+                collector="huge@3f2c1ab", observed_at=now,
+            )
+        ]  # fmt: skip
+
+
+def test_a_record_too_large_for_the_server_becomes_a_gap(tmp_path):
+    server = FakeServer()
+    Agent(config(tmp_path), server, [Huge()]).tick(now=1000.0)
+    (gap,) = server.records
+    assert gap["kind"] == "collector.gap"
+    assert "larger than" in gap["payload"]["error"]
+
+
+def test_a_state_file_that_was_set_aside_is_written_down_as_a_gap(tmp_path):
+    path = tmp_path / "collectors.json"
+    path.write_text("not json")
+    server = FakeServer()
+    Agent(config(tmp_path), server, [Counting()], state=StateFile(path)).tick(now=1000.0)
+    (gap,) = server.records
+    assert gap["kind"] == "collector.gap"
+    assert gap["source"] == "orbit.agent"
+    assert gap["payload"]["collector"] == "state"
+    assert "set aside" in gap["payload"]["error"]
+    assert check_record(gap) == []
+
+
+def test_command_output_that_is_not_utf8_is_read_not_fatal():
+    output = run_command(
+        [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'job\\xffname')"], timeout=10
+    )
+    assert output == "job\ufffdname"
+
+
+def test_a_failed_command_keeps_its_exit_code_and_whole_stderr():
+    from orbit.agent.adapters.base import CommandError
+
+    script = "import sys; sys.stderr.write('x' * 900 + ' Permission denied'); sys.exit(255)"
+    with pytest.raises(CommandError) as caught:
+        run_command([sys.executable, "-c", script], timeout=10)
+    assert caught.value.returncode == 255
+    assert caught.value.stderr.endswith("Permission denied")

@@ -288,3 +288,16 @@ def test_a_cursor_the_journal_no_longer_has_is_a_gap_and_a_fresh_start():
     with pytest.raises(AdapterError, match="cursor"):
         collector.poll(1797990000.0)
     assert collector.save() == {"cursor": None, "since": 1797990000}
+
+
+@pytest.mark.parametrize("ts", ["1" * 310, "-5", "true", "17979824480000"])
+def test_a_health_line_with_a_time_out_of_range_is_refused_not_fatal(ts):
+    line = DRAINS[0].replace('"ts": 1797982448', f'"ts": {ts}')
+    with pytest.raises(ValueError, match="ts"):
+        parse_health_line(line, "compute-02")
+
+
+def test_a_long_check_detail_is_cut():
+    line = DRAINS[0].replace("root disk at 93%, limit 90%", "x" * 5000)
+    payload, _ = parse_health_line(line, "compute-02")
+    assert max(len(check["detail"]) for check in payload["checks"]) <= 500

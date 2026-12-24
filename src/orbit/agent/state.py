@@ -34,7 +34,12 @@ class StateFile:
             data = None
         if not isinstance(data, dict) or not all(isinstance(value, dict) for value in data.values()):
             self.problem = f"{self.path} was not a state file and was set aside"
-            os.replace(self.path, self.path.with_suffix(".unreadable"))
+            try:
+                os.replace(self.path, self.path.with_suffix(".unreadable"))
+            except OSError as error:
+                self.problem = (
+                    f"{self.path} was not a state file and could not be set aside: {error.strerror}"
+                )
             return {}
         return data
 

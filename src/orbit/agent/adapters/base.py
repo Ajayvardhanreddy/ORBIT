@@ -14,6 +14,16 @@ class AdapterError(RuntimeError):
     names the command and what went wrong. Collectors turn it into ``collector.gap``."""
 
 
+class CommandError(AdapterError):
+    """A command ran and exited non-zero. ``returncode`` and the whole ``stderr`` are kept, so
+    a caller can tell, say, ssh's own failure (255) from the remote command's."""
+
+    def __init__(self, message: str, returncode: int, stderr: str) -> None:
+        super().__init__(message)
+        self.returncode = returncode
+        self.stderr = stderr
+
+
 @dataclass(frozen=True)
 class NodeState:
     """One node as the scheduler reports it.

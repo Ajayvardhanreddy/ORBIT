@@ -125,7 +125,9 @@ class NodeProbeCollector(Collector):
                 facts = {}
             if not isinstance(facts, dict) or facts.get("node") != node:
                 answer, problem, facts = None, f"the probe's answer is not about {node}: {answer[:200]}", {}
-        port = facts.get("port") if isinstance(facts.get("port"), int) else DEFAULT_PORT
+        port = facts.get("port")
+        if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
+            port = DEFAULT_PORT
         payload = {
             "reachable": answer is not None,
             "daemon_active": facts.get("daemon_active")
