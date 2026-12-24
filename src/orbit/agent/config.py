@@ -37,6 +37,7 @@ class AgentConfig:
     config_paths: tuple[str, ...] = ("/etc/slurm/slurm.conf",)
     probe_user: str = "orbit-probe"
     probe_key: Path = field(default=Path("/var/lib/orbit-agent/probe_key"))
+    probe_known_hosts: Path = field(default=Path("/var/lib/orbit-agent/known_hosts"))
 
 
 def _read_token(path: Path) -> str:
@@ -114,4 +115,5 @@ def load_config(path: str | Path) -> AgentConfig:
         config_paths=tuple(config_paths),
         probe_user=str(probe.get("user", "orbit-probe")),
         probe_key=Path(probe.get("ssh_key", "/var/lib/orbit-agent/probe_key")),
+        probe_known_hosts=Path(probe.get("known_hosts", "/var/lib/orbit-agent/known_hosts")),
     )

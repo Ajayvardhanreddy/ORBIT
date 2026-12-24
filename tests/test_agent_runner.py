@@ -205,6 +205,24 @@ def test_run_command_returns_output_and_turns_every_failure_into_an_adapter_erro
         run_command([sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.2)
 
 
+def test_the_agent_builds_every_collector_from_the_contract_config(tmp_path):
+    from orbit.agent.collectors import build_collectors
+
+    collectors = build_collectors(load_config(write_config(tmp_path)), SlurmAdapter())
+    assert [collector.name for collector in collectors] == [
+        "recorder.nodes",
+        "recorder.jobs",
+        "recorder.partitions",
+        "journal.health",
+        "journal.slurmctld",
+        "confwatch",
+        "accounting.jobs",
+        "accounting.events",
+        "nodeprobe",
+    ]
+    assert len({collector.name for collector in collectors}) == len(collectors)
+
+
 def test_commands_run_in_utc_so_slurm_times_mean_one_thing():
     output = run_command([sys.executable, "-c", "import os; print(os.environ['TZ'])"], timeout=10)
     assert output.strip() == "UTC"

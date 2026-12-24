@@ -1,0 +1,10 @@
+{
+  "run_as": "orbit, with the probe key, as on the agent",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "scrubbed": [],
+  "command": "ssh -n -i /var/lib/orbit-agent/probe_key -o BatchMode=yes -o UserKnownHostsFile=/var/lib/orbit-agent/known_hosts orbit-probe@compute-02 health",
+  "recorded_at": "2026-12-22T23:34:58Z",
+  "situation": "Day 1 disk drill: root disk of compute-02 filled past 90%, node drained by the health check. The on-demand check ran with --check-only, so action is none. Taken from the drill script's standard output, unchanged.",
+  "note": "recorded_at is when the script output file (drill-disk.out) was last written, so the line itself is at most a few minutes older."
+}

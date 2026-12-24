@@ -38,22 +38,14 @@ _NODE_NAME = re.compile(rf"^{_NODE}$")
 READ_LIMIT = 1 << 20
 
 
-def parse_health_line(line: str, node: str) -> tuple[dict[str, Any], int]:
-    """A forwarded health check line to the payload of a ``health.check_run`` and its time.
-    ``node`` is the folder the line arrived in. Raises ValueError naming what is wrong."""
-    found = _HEALTH_LINE.match(line)
-    if found is None:
-        raise ValueError("not a health check line")
-    if found.group("host") != node:
-        raise ValueError(f"the line's host {found.group('host')!r} is not the folder's node {node!r}")
-    try:
-        body = json.loads(found.group("body"))
-    except ValueError:
-        raise ValueError("the line's body is not JSON") from None
+def parse_health_body(body: object, node: str) -> tuple[dict[str, Any], int]:
+    """A health check's JSON result to a ``health.check_run`` payload and its time. The same
+    shape comes from a forwarded line and from the probe's ``--check-only`` run (D-25).
+    Raises ValueError naming what is wrong."""
     if not isinstance(body, dict):
-        raise ValueError("the line's body is not a JSON object")
+        raise ValueError("the result is not a JSON object")
     if body.get("node") != node:
-        raise ValueError(f"the body's node {body.get('node')!r} is not the folder's node {node!r}")
+        raise ValueError(f"the body's node {body.get('node')!r} is not {node!r}")
     ts = body.get("ts")
     if not isinstance(ts, int) or isinstance(ts, bool) or ts <= 0:
         raise ValueError("the body has no ts in epoch seconds")
@@ -72,6 +64,21 @@ def parse_health_line(line: str, node: str) -> tuple[dict[str, Any], int]:
     if isinstance(duration, int) and not isinstance(duration, bool) and duration >= 0:
         payload["duration_ms"] = duration
     return payload, ts
+
+
+def parse_health_line(line: str, node: str) -> tuple[dict[str, Any], int]:
+    """A forwarded health check line to the payload of a ``health.check_run`` and its time.
+    ``node`` is the folder the line arrived in. Raises ValueError naming what is wrong."""
+    found = _HEALTH_LINE.match(line)
+    if found is None:
+        raise ValueError("not a health check line")
+    if found.group("host") != node:
+        raise ValueError(f"the line's host {found.group('host')!r} is not the folder's node {node!r}")
+    try:
+        body = json.loads(found.group("body"))
+    except ValueError:
+        raise ValueError("the line's body is not JSON") from None
+    return parse_health_body(body, node)
 
 
 class HealthLogCollector(Collector):

@@ -23,9 +23,11 @@ def build_collectors(config: AgentConfig, adapter: SlurmAdapter) -> list[Collect
     from orbit.agent.collectors.accounting import EndedJobCollector, NodeEventCollector
     from orbit.agent.collectors.confwatch import ConfigCollector
     from orbit.agent.collectors.journal import HealthLogCollector, JournalCollector
+    from orbit.agent.collectors.nodeprobe import NodeProbeCollector
     from orbit.agent.collectors.recorder import JobCollector, NodeCollector, PartitionCollector
 
     journalctl = shutil.which("journalctl") or "/usr/bin/journalctl"
+    ssh = shutil.which("ssh") or "/usr/bin/ssh"
     return [
         NodeCollector(adapter, config.cell, config.commit),
         JobCollector(adapter, config.cell, config.commit),
@@ -38,4 +40,13 @@ def build_collectors(config: AgentConfig, adapter: SlurmAdapter) -> list[Collect
         ConfigCollector(config.config_paths, config.state_dir, config.cell, config.commit),
         EndedJobCollector(adapter, config.cell, config.commit),
         NodeEventCollector(adapter, config.cell, config.commit),
+        NodeProbeCollector(
+            run_command,
+            ssh,
+            config.probe_user,
+            config.probe_key,
+            config.probe_known_hosts,
+            config.cell,
+            config.commit,
+        ),
     ]

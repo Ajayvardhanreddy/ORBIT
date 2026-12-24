@@ -19,3 +19,4 @@ paths = ["/etc/slurm/slurm.conf"]
 [probe]
 user = "orbit-probe"
 ssh_key = "/var/lib/orbit-agent/probe_key"
+known_hosts = "/var/lib/orbit-agent/known_hosts"

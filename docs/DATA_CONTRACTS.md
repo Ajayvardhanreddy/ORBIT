@@ -152,6 +152,11 @@ again when it gains an end. Its `user` is what accounting stored, which is not a
 asked (scheduler-facts 1.4). The agent runs scheduler commands with `TZ=UTC`, so the
 wall-clock times they take and print are UTC.
 
+The node probe runs in the poll after a node goes out of service, then every five minutes
+while it stays out, at most two nodes per poll. A host that does not answer is
+`reachable: false`. A probe that cannot authenticate is a `collector.gap`, never an
+unreachable node.
+
 The first log patterns: `slurmctld.node_not_responding`, `slurmctld.invalid_registration`,
 `kernel.oom_kill`, `slurmd.oom_event`. A pattern is a named regular expression kept in one
 file, with a recorded log line as its test.
@@ -594,6 +599,7 @@ paths = ["/etc/slurm/slurm.conf"]   # absolute, at most 128 characters each
 [probe]
 user = "orbit-probe"
 ssh_key = "/var/lib/orbit-agent/probe_key"
+known_hosts = "/var/lib/orbit-agent/known_hosts"
 ```
 
 `/etc/orbit/exec.toml`, owned by root, read by the executor and by the wrapper:
