@@ -16,6 +16,13 @@ SERVER_TF   := deploy/aws
 PROJECT_TAG ?= slurm-eda-lab
 SSH_KEY     ?= $(HOME)/.ssh/slurm-lab
 LOCAL_PORT  ?= 8080
+KNOWN_HOSTS ?= $(HOME)/.local/state/orbit/farm_known_hosts
+# $(call lab_ssh,NAME) checks a lab host's key under its name, not its address. Addresses change
+# on every lab-start, so a key kept by address would be trusted afresh after each restart.
+# The first contact records the key under the name. After a host is rebuilt, forget its old
+# key once: ssh-keygen -R NAME -f $(KNOWN_HOSTS)
+lab_ssh      = ssh -i $(SSH_KEY) -o UserKnownHostsFile=$(KNOWN_HOSTS) -o HostKeyAlias=$(1) -o StrictHostKeyChecking=accept-new
+COMMIT      ?= $(shell git rev-parse --short=12 HEAD)
 # deploy/aws joins the farm's subnet with its own security group. Its inputs are read from
 # the farm's outputs each time.
 SERVER_VARS  = -var vpc_id=$$(terraform -chdir=$(FARM_TF) output -raw vpc_id) \
@@ -25,7 +32,7 @@ SERVER_VARS  = -var vpc_id=$$(terraform -chdir=$(FARM_TF) output -raw vpc_id) \
 
 .PHONY: help setup check lint fmt test text shell diagrams doctor examples \
         farm-plan farm-up farm-secrets farm-down server-plan server-up server-down \
-        lab-status lab-start lab-stop tunnel
+        lab-status lab-start lab-stop lab-refresh tunnel server-deploy server-token agent-deploy
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -111,12 +118,33 @@ lab-stop: ## Stop every running lab instance. Disks stay, compute and address ch
 	if [ -n "$$ids" ]; then aws ec2 stop-instances --instance-ids $$ids --output table; \
 	else echo "No lab instance is running."; fi
 
-lab-start: ## Start every stopped lab instance. Public addresses change, so refresh Terraform afterwards.
+lab-start: ## Start every stopped lab instance. Public addresses change, so run make lab-refresh afterwards.
 	@ids=$$(aws ec2 describe-instances \
 	  --filters "Name=tag:Project,Values=$(PROJECT_TAG)" "Name=instance-state-name,Values=stopped" \
 	  --query "Reservations[].Instances[].InstanceId" --output text); \
 	if [ -n "$$ids" ]; then aws ec2 start-instances --instance-ids $$ids --output table; \
 	else echo "No lab instance is stopped."; fi
 
+lab-refresh: ## After lab-start: read the new public addresses into both Terraform states. Terraform asks twice.
+	terraform -chdir=$(FARM_TF) apply -refresh-only
+	terraform -chdir=$(SERVER_TF) apply -refresh-only $(SERVER_VARS)
+
 tunnel: ## Forward localhost:8080 to orbit-server over SSH. Leave it running in its own terminal.
-	ssh -i $(SSH_KEY) -N -L $(LOCAL_PORT):127.0.0.1:8080 ubuntu@$$(terraform -chdir=$(SERVER_TF) output -raw public_ip)
+	$(call lab_ssh,orbit-01) -N -L $(LOCAL_PORT):127.0.0.1:8080 ubuntu@"$$(terraform -chdir=$(SERVER_TF) output -raw public_ip)"
+
+# The two deploys ship `git archive HEAD`: committed files only, so nothing untracked (state,
+# tokens, env files) can travel with them. Each unpacks into a new temporary folder on the
+# host, and the script there takes it from that folder.
+server-deploy: ## Copy HEAD to orbit-01 and (re)start orbit-server in Docker.
+	@git diff --quiet HEAD || echo "server-deploy: uncommitted changes are not shipped, only HEAD"
+	git archive --format=tar HEAD | $(call lab_ssh,orbit-01) ubuntu@"$$(terraform -chdir=$(SERVER_TF) output -raw public_ip)" \
+	  'd=$$(sudo mktemp -d /opt/orbit-src.XXXXXX) && sudo tar -x -C "$$d" && sudo bash "$$d/deploy/compose/deploy-on-host.sh" "$$d"'
+
+server-token: ## Add one token hash entry, read on standard input, to orbit-01 and restart the server.
+	$(call lab_ssh,orbit-01) ubuntu@"$$(terraform -chdir=$(SERVER_TF) output -raw public_ip)" 'sudo bash /opt/orbit-src/deploy/compose/add-token.sh'
+
+agent-deploy: ## Copy HEAD to the controller and (re)install orbit-agent as the user orbit.
+	@git diff --quiet HEAD || echo "agent-deploy: uncommitted changes are not shipped, only HEAD"
+	@[[ "$(COMMIT)" =~ ^[0-9a-f]{4,40}$$ ]] || { echo "agent-deploy: COMMIT must be a git hash, got '$(COMMIT)'"; exit 1; }
+	git archive --format=tar HEAD | $(call lab_ssh,slurm-controller) ubuntu@"$$(terraform -chdir=$(FARM_TF) output -raw controller_public_ip)" \
+	  "d=\$$(sudo mktemp -d /opt/orbit-src.XXXXXX) && sudo tar -x -C \"\$$d\" && sudo bash \"\$$d/deploy/site/install-agent.sh\" '$(COMMIT)'"

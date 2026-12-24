@@ -1,0 +1,35 @@
+[Unit]
+Description=ORBIT agent: reads scheduler state and sends evidence to orbit-server
+Documentation=file:///opt/orbit/README
+After=network-online.target slurmctld.service munge.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=orbit
+Group=orbit
+ExecStart=/opt/orbit/bin/orbit-agent /etc/orbit/agent.toml
+Restart=on-failure
+RestartSec=5
+
+# The agent only reads. It cannot gain privileges, and it can write nowhere but its spool.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/orbit-agent
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

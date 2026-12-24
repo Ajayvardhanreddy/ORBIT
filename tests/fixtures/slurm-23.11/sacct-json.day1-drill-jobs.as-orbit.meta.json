@@ -1,0 +1,10 @@
+{
+  "command": "sacct --json -a -S now-1days",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T18:25:15Z",
+  "situation": "Every job from the previous 24 hours: the Day 1 acceptance and drill jobs (ids 1 to 39), all run as ubuntu, one FAILED. Recorded as orbit with -a.",
+  "scrubbed": [],
+  "note": "submit_line holds 169.254.169.254, the link-local instance metadata address used by the Day 1 secret check jobs. It is not a public address and is kept."
+}

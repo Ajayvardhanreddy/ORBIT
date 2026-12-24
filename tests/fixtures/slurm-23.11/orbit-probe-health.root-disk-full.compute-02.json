@@ -1,0 +1,1 @@
+{"node": "compute-02", "ts": 1797982450, "ok": false, "checks": [{"name": "forced_failure", "ok": true, "detail": "test hook file is absent"}, {"name": "root_disk_full", "ok": false, "detail": "root disk at 93%, limit 90%"}, {"name": "tmp_not_writable", "ok": true, "detail": "a file was created in /tmp"}], "action": "none", "duration_ms": 10}

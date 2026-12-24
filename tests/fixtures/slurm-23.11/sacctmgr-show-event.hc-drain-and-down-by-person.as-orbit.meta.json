@@ -1,0 +1,9 @@
+{
+  "command": "sacctmgr show event Start=2026-12-23T20:00 -P",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T20:57:30Z",
+  "situation": "Events after a health check drain of compute-01 (resumed by hand) and compute-02 set DOWN by a person, which Slurm returned to service 4 s later (ReturnToService=2).",
+  "scrubbed": []
+}

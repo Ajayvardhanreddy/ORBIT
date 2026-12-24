@@ -1,0 +1,10 @@
+{
+  "run_as": "orbit, with the probe key, as on the agent",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "scrubbed": [],
+  "command": "ssh -n -i /var/lib/orbit-agent/probe_key -o BatchMode=yes -o UserKnownHostsFile=/var/lib/orbit-agent/known_hosts orbit-probe@compute-04 node",
+  "recorded_at": "2026-12-22T23:52:28Z",
+  "situation": "Day 1 slurmd stop drill: systemctl stop slurmd on compute-04, the host up. Taken from the drill script's standard output, unchanged.",
+  "note": "recorded_at is when the script output file (drill-slurmd.out) was last written, so the line itself is at most a few minutes older."
+}

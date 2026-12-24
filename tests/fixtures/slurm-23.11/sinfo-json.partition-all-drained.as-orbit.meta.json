@@ -1,0 +1,9 @@
+{
+  "command": "sinfo --json -a",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T21:14:54Z",
+  "situation": "eda's two nodes drained by hand with reason 'orbit drill: eda out', himem's two idle, one job pending in eda.",
+  "scrubbed": []
+}

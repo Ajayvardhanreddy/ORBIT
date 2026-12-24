@@ -233,6 +233,10 @@ Changes made under this entry, one line each, newest last:
   `no_forward_action` (D-24).
 - 2026-11-23: `orbit.run/1` gains the required `applied` and `verified`, so the verified
   recovery metric in `FAULT_LAB.md` section 7 can come from `summary.json` like every other.
+- 2026-12-23: `orbit.evidence/1` gains the source `orbit.agent`, for facts about the agent
+  itself, such as records its spool had no room for. No other source fitted.
+- 2026-12-23: `orbit.evidence/1` gains the source `journald`, for lines read from a unit's
+  journal rather than from a forwarded log file (D-30).
 
 ## D-22. No secret at boot travels through user data, a command line or Terraform state
 
@@ -411,3 +415,42 @@ The fault lab needs such a job to sit pending, so it would remove a fault family
 
 **Reopen if.** A site needs ORBIT's users to hold an association for another reason, such as
 reading accounting with `PrivateData` set.
+
+## D-29. A token is made where it is used, and only its hash travels
+
+**Decision.** Each bearer token is generated on the machine that uses it: the agent's token
+on the admin host by the installer, kept 0600 by `orbit`; the operator's token on the
+operator's laptop. The server's token file holds only the SHA-256 of each token, with its
+role and, for an agent or an executor, its cell. The owner chose this on 2026-12-22.
+
+**Why.** D-22 keeps secrets off command lines, out of user data and out of Terraform state.
+A token made on the server would have to be copied by hand to where it is used, through a
+terminal. A token made where it is used never leaves that machine. A copy of the server's
+disk holds hashes, which do not authenticate.
+
+**Considered.** Making every token on the server and copying it out. Simpler to explain,
+and every token would cross at least two machines and a screen.
+
+**Reopen if.** Tokens give way to TLS client certificates, as D-06 says a real site needs.
+
+## D-30. The agent reads slurmctld through its journal, not its log file
+
+**Decision.** The journal collector reads slurmctld with `journalctl -u slurmctld -o json`,
+after the cursor it saved last time, and counts only entries whose `_SYSTEMD_UNIT` is
+`slurmctld.service`. It does not read `/var/log/slurm/slurmctld.log`. Records from it carry
+the source `journald`.
+
+**Why.** On the lab the log file is `0600 slurm:slurm`, so `orbit` cannot open it, while
+`orbit` reads the journal through group `adm`. The journal held the same lines as the file
+(30 and 30 since the start, 2 and 2 `not responding` lines; scheduler-facts 1.4). A cursor
+resumes exactly where the agent stopped, with no rotation or truncation to track. journald
+fills `_SYSTEMD_UNIT` itself, so no other process can write a line that passes as
+slurmctld's.
+
+**Considered.** Making the file readable by group `adm` in the farm's bootstrap. It changes
+the farm for ORBIT's sake, needs a logrotate rule to keep the mode, and still leaves offsets
+and rotation to handle.
+
+**Reopen if.** A site runs slurmctld outside systemd, or with its journal off. The file path
+then comes back as an option, with the file made readable by the agent's group.
+

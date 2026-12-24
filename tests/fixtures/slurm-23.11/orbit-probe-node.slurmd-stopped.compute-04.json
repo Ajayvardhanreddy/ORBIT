@@ -1,0 +1,1 @@
+{"node": "compute-04", "daemon_unit": "slurmd.service", "daemon_active": false, "daemon_pid": null, "daemon_process_state": null, "port": 6818, "port_listening": false, "uptime_s": 2007, "probe_version": 1}

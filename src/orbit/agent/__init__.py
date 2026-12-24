@@ -17,8 +17,8 @@ Rules for this package:
 - No code path writes to the scheduler. There is no function here that could.
 - Scheduler specifics live behind the SchedulerAdapter interface, one module per scheduler.
 
-Planned files: adapters/base.py, adapters/slurm.py, adapters/lsf.py, collectors/recorder.py,
-collectors/journal.py, collectors/confwatch.py, collectors/accounting.py,
-collectors/nodeprobe.py, spool.py, client.py. Built on Day 2 of docs/BUILD_PLAN.md. LSF on
-Days 9 to 11.
+Built: adapters/slurm.py (nodes), collectors/recorder.py (nodes), spool.py, shipper.py,
+client.py, config.py, runner.py. Not built yet: job and partition records, and the journal,
+confwatch, accounting and nodeprobe collectors, which wait for recorded lab output.
+adapters/lsf.py arrives with the LSF cell.
 """

@@ -45,6 +45,7 @@ A subject says what a record or a document is about:
 
 `type` is one of `node`, `job`, `partition`, `config`, `cell`, `investigation`, `plan`. A job
 id is the scheduler's own, as a string. An array task is `"1234_7"`.
+A config's id is the file's absolute path, such as `/etc/slurm/slurm.conf`.
 
 ### 1.4 Canonical JSON
 
@@ -104,11 +105,11 @@ first run artifact is committed. Until then a change keeps the number and gets a
 | Field | Meaning |
 |---|---|
 | `id`, `cell`, `ts`, `observed_at` | See section 1. |
-| `source` | Where the fact came from: `slurm.scontrol`, `slurm.squeue`, `slurm.sacct`, `slurm.sacctmgr`, `slurm.conf`, `lsf.bhosts`, `lsf.bjobs`, `lsf.badmin`, `syslog`, `probe`, `orbit.exec`, `orbit.server`. |
+| `source` | Where the fact came from: `slurm.scontrol`, `slurm.squeue`, `slurm.sacct`, `slurm.sacctmgr`, `slurm.conf`, `lsf.bhosts`, `lsf.bjobs`, `lsf.badmin`, `syslog` (a forwarded log file), `journald` (a unit's journal on the admin host), `probe`, `orbit.agent` (the agent itself, for example a `collector.gap` from its spool), `orbit.exec`, `orbit.server`. |
 | `kind` | One of the kinds in 2.2. |
 | `subject` | What the record is about. |
 | `payload` | Normalised fields. The same kind has the same payload on every scheduler. |
-| `raw` | The scheduler or log text the payload was read from, cut at 8 KB. Reports quote it. |
+| `raw` | The scheduler or log text the payload was read from, cut at 8192 characters. Reports quote it. |
 | `collector` | Collector name and the git commit of the agent that wrote it. |
 
 The evidence table is append-only. A correction is a new record, never an edit.
@@ -138,6 +139,31 @@ The evidence table is append-only. A correction is a new record, never an edit.
 
 The recorder writes a record only when something changed, with the value before and after.
 `health.check_run` is the exception: every run is recorded, because a playbook counts passes.
+
+Times on job records: `job.seen` is timed at the job's submit time, a `job.state_change` into
+a running state at its start time, one into an ended state at its end time. A change of
+pending reason has no time from the scheduler, so it is timed when it was seen. A job's
+`request.mem_mb` and `request.time_limit_s` are null when the scheduler does not say.
+
+`job.ended.max_rss_mb` is the job's largest per-step peak memory as accounting stored it,
+which on Slurm 23.11 is `steps[].tres.requested.max` for `mem`, in bytes, shown in MB. An
+`accounting.node_event` is written when an event is first seen, timed at its start, and
+again when it gains an end. Its `user` is what accounting stored, which is not always who
+asked (scheduler-facts 1.4). The agent runs scheduler commands with `TZ=UTC`, so the
+wall-clock times they take and print are UTC.
+
+A `config.revision` without the earlier text, on a first look or when the kept copy is
+missing or does not match its hash, has `diff` and `changed_keys` null, never an empty list.
+`changed_keys` holds at most 500 keys, with `truncated: true` when it was cut. The value of
+any key whose name holds `pass` or `secret` is `REDACTED` in `raw`, `diff` and
+`changed_keys`, so it never leaves the admin host.
+
+The node probe runs in the poll after a node goes out of service, then every five minutes
+while it stays out, at most two nodes per poll. Only a host ssh could not connect to
+(a connection timeout, a refusal, no route) is `reachable: false`. Every other failure, such
+as a refused key, a changed host key, a name that does not resolve, the probe exiting
+non-zero or an answer about another node, is a `collector.gap` naming the node, never an
+unreachable node. A failed on-demand health check is a gap too.
 
 The first log patterns: `slurmctld.node_not_responding`, `slurmctld.invalid_registration`,
 `kernel.oom_kill`, `slurmd.oom_event`. A pattern is a named regular expression kept in one
@@ -175,6 +201,8 @@ responding. The recorder writes the mode by this precedence: `rejected`, then `l
 | `held` | `JobHeldUser`, `JobHeldAdmin` |
 | `begin_time` | `BeginTime` |
 | `other` | Anything else. The string is kept. |
+
+A job that is not pending has `reason` and `reason_class` null.
 
 The LSF column is filled in on Day 9 from `bjobs -p` output seen on the lab. The mapping is
 one table in each adapter, with a recorded sample for every row.
@@ -505,6 +533,15 @@ transport is plain HTTP inside the VPC (see `DECISIONS.md`, D-06).
 The operator token lets someone ask for an investigation or queue a plan. It cannot approve.
 Approving needs the signing key, which never reaches the server.
 
+Evidence is accepted by role, following the "Written by" column of section 2.2. An agent
+token may send the recorder, journal, confwatch, accounting and nodeprobe kinds and
+`collector.gap`, from any source but `orbit.exec` and `orbit.server`. An exec token may send
+`exec.observed`, `exec.action`, `exec.refusal` and `collector.gap`, from `orbit.exec` only.
+`verify.check` and `model.call` are written by the server itself and never accepted over
+HTTP, so no token can forge a passed verification. A record that breaks the contract is a
+422; one the role may not write is a 403. A request body is at most 12 MiB and a heartbeat
+16 KiB.
+
 ## 8. Model stage
 
 Input: the rules verdict and these read-only tools, each limited to the investigation's cell
@@ -557,14 +594,20 @@ scheduler = "slurm"
 server_url = "http://10.20.1.20:8080"
 token_file = "/etc/orbit/agent.token"
 spool_dir = "/var/lib/orbit-agent/spool"
+state_dir = "/var/lib/orbit-agent/state"
 poll_seconds = 5
 
 [journal]
-paths = ["/var/log/remote/*/slurm-healthcheck.log", "/var/log/slurm/slurmctld.log"]
+health_logs = ["/var/log/remote/*/slurm-healthcheck.log"]   # forwarded health check lines
+units = ["slurmctld"]                                      # journald units matched against the log patterns
+
+[confwatch]
+paths = ["/etc/slurm/slurm.conf"]   # absolute, at most 128 characters each
 
 [probe]
 user = "orbit-probe"
 ssh_key = "/var/lib/orbit-agent/probe_key"
+known_hosts = "/var/lib/orbit-agent/known_hosts"
 ```
 
 `/etc/orbit/exec.toml`, owned by root, read by the executor and by the wrapper:

@@ -53,6 +53,8 @@ tokens.toml
 # ===== Logs and job output =====
 *.log
 *-*.out
+# Recorded scheduler logs are test fixtures and are kept.
+!tests/fixtures/**/*.log
 # Run logs are part of a run artifact and are kept.
 !lab/scorecard/runs/**/runner.log
 

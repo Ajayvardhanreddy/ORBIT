@@ -1,0 +1,10 @@
+{
+  "run_as": "orbit, with the probe key, as on the agent",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "scrubbed": [],
+  "command": "ssh -n -i /var/lib/orbit-agent/probe_key -o BatchMode=yes -o UserKnownHostsFile=/var/lib/orbit-agent/known_hosts orbit-probe@compute-01 node",
+  "recorded_at": "2026-12-22T23:23:39Z",
+  "situation": "compute-01 in service, slurmd running. Day 1 probe check, taken from the check script's standard output, unchanged.",
+  "note": "recorded_at is when the script output file (ctl-checks-r2.out) was last written, so the line itself is at most a few minutes older."
+}

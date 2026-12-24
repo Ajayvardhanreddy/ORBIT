@@ -1,0 +1,9 @@
+{
+  "command": "journalctl -u slurmctld -o json --no-pager --since 2026-12-23 20:53:00 --until 2026-12-23 20:57:00",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T21:02:58Z",
+  "situation": "slurmctld journal from 20:53 to 20:57Z: health check drain of compute-01, compute-02 set DOWN by a person and returned to service by Slurm, two jobs, a resume refused for an idle node.",
+  "scrubbed": []
+}

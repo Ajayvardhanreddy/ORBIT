@@ -1,0 +1,10 @@
+{
+  "command": "squeue --json -a",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T21:14:53Z",
+  "situation": "Job 42, submitted as ubuntu to eda with no node named, pending about 12 s after compute-01 and compute-02 (all of eda) were drained by hand with reason 'orbit drill: eda out'.",
+  "scrubbed": [],
+  "note": "squeue's text output, about one second before this recording, showed job 42's reason as 'Nodes required for job are DOWN, DRAINED or reserved for jobs in higher priority partitions'. This JSON shows state_reason Resources. One sample each: whether the reason alternates is not known yet."
+}

@@ -1,14 +1,14 @@
 # deploy/site: what goes onto a scheduler admin host
 
-Not built. The agent's part arrives on Day 2, the executor's and the wrapper's on Day 6.
-
-What will live here:
+The agent's part is built, not yet run on the lab. The executor's and the wrapper's are not
+built yet. `make agent-deploy` ships HEAD to the controller and runs the installer there.
 
 | File | Purpose | Day |
 |---|---|---|
-| `install-agent.sh` | Installs the package for the `orbit` user, writes `/etc/orbit/agent.toml`, enables the unit | 2 |
-| `orbit-agent.service` | systemd unit. `User=orbit`, no extra capabilities, restarts on failure | 2 |
-| `agent.toml.example` | Sample config | 2 |
+| `install-agent.sh` | Copies the package to `/opt/orbit/lib` (root-owned), writes `/etc/orbit/agent.toml`, makes the agent's token on the host if there is none and prints only its hash entry, enables the unit | 2 |
+| `orbit-agent` | Launcher, `/usr/bin/python3 -I`, that runs the root-owned copy | 2 |
+| `orbit-agent.service` | systemd unit. `User=orbit`, `NoNewPrivileges`, no capabilities, writes only `/var/lib/orbit-agent` | 2 |
+| `agent.toml.example` | Sample config, also the installer's template | 2 |
 | `install-exec.sh` | Installs the executor, the wrapper, the sudoers rule and the root-owned config | 6 |
 | `orbit-exec.service` | systemd unit. `User=orbit-exec` | 6 |
 | `orbit-exec.sudoers` | The one rule. Checked with `visudo -c` before it is installed | 6 |

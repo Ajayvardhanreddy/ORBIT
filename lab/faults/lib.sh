@@ -34,12 +34,15 @@ require_env() {
 
 # retry_until SECONDS INTERVAL COMMAND...
 # Run COMMAND until it succeeds. Give up, with status 1, once SECONDS have passed.
+# date +%s counts whole seconds, so it gives up only when the second is past the deadline.
+# That waits at least SECONDS from any start within a second, and at most about
+# SECONDS + 1 + INTERVAL.
 retry_until() {
   local limit="$1" interval="$2"
   shift 2
   local deadline=$(($(date +%s) + limit))
   until "$@"; do
-    if (($(date +%s) >= deadline)); then
+    if (($(date +%s) > deadline)); then
       return 1
     fi
     sleep "$interval"

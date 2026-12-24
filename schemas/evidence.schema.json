@@ -16,7 +16,7 @@
       "enum": [
         "slurm.scontrol", "slurm.squeue", "slurm.sacct", "slurm.sacctmgr", "slurm.conf",
         "lsf.bhosts", "lsf.bjobs", "lsf.badmin",
-        "syslog", "probe", "orbit.exec", "orbit.server"
+        "syslog", "journald", "probe", "orbit.agent", "orbit.exec", "orbit.server"
       ]
     },
     "kind": {

@@ -1,0 +1,10 @@
+{
+  "command": "scontrol -a show node compute-01 --json",
+  "run_as": "orbit",
+  "host": "controller",
+  "scheduler": "slurm 23.11.4",
+  "recorded_at": "2026-12-23T20:56:11Z",
+  "situation": "compute-01 drained by the health check through /tmp/slurm-force-fail, 150 s after the hook was made. Six failing runs by then, each with action drain.",
+  "scrubbed": [],
+  "note": "reason_changed_at is 1798059229, the first failing run (20:53:49Z). It did not move on the later failing runs."
+}
