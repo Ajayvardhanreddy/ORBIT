@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import urllib.error
 from pathlib import Path
@@ -183,7 +184,10 @@ def test_one_tick_of_every_collector_is_stored_and_none_is_refused(world, tmp_pa
     )
     journal.restore({"cursor": json.loads(first_line)["__CURSOR"]})
     health = HealthLogCollector(
-        (str(tmp_path / "remote" / "*" / "slurm-healthcheck.log"),), "slurm-lab", "3f2c1ab"
+        (str(tmp_path / "remote" / "*" / "slurm-healthcheck.log"),),
+        "slurm-lab",
+        "3f2c1ab",
+        owners={os.getuid()},
     )
     collectors = [
         NodeCollector(adapter, "slurm-lab", "3f2c1ab"),

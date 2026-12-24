@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.adapters.base import AdapterError
+from orbit.agent.adapters.base import AdapterError, CommandError
 from orbit.agent.collectors.journal import HealthLogCollector, JournalCollector, parse_health_line
 from orbit.agent.collectors.patterns import PATTERNS, expand_hostlist, match_line
 from orbit.core.evidence import check_record
@@ -71,7 +71,7 @@ def write_logs(root: Path, lines: dict[str, list[str]]) -> None:
 
 def health(root: Path) -> HealthLogCollector:
     return HealthLogCollector(
-        (str(root / "*" / "slurm-healthcheck.log"),), cell="slurm-lab", commit="3f2c1ab"
+        (str(root / "*" / "slurm-healthcheck.log"),), cell="slurm-lab", commit="3f2c1ab", owners={os.getuid()}
     )
 
 
@@ -143,10 +143,10 @@ def test_a_bad_line_is_a_gap_record_and_the_good_lines_still_count(tmp_path):
         tmp_path,
         {"compute-01": ["2026-12-23T18:30:00+00:00 compute-01 slurm-healthcheck: {broken", PASSING[1]]},
     )
-    gap, run = collector.poll(1005.0)
+    run, gap = collector.poll(1005.0)
     assert gap["kind"] == "collector.gap"
     assert gap["payload"]["collector"] == "journal.health"
-    assert "JSON" in gap["payload"]["error"]
+    assert "1 line(s) refused" in gap["payload"]["error"] and "JSON" in gap["payload"]["error"]
     assert check_record(gap) == []
     assert run["kind"] == "health.check_run"
 
@@ -211,11 +211,14 @@ class Journal:
 
     def __call__(self, argv: list[str], timeout: float) -> str:
         self.calls.append(argv)
+        if isinstance(self.fail, Exception):
+            raise self.fail
         if self.fail:
             raise AdapterError(self.fail)
-        if "--after-cursor" in argv:
-            cursor = argv[argv.index("--after-cursor") + 1]
-            cursors = [json.loads(line)["__CURSOR"] for line in self.lines]
+        given = [item for item in argv if item.startswith("--after-cursor=")]
+        if given:
+            cursor = given[0].split("=", 1)[1]
+            cursors = [json.loads(line)["__CURSOR"] if line.startswith("{") else None for line in self.lines]
             return "".join(line + "\n" for line in self.lines[cursors.index(cursor) + 1 :])
         return ""
 
@@ -235,8 +238,7 @@ def test_the_slurmctld_journal_is_read_after_its_cursor_and_matched(tmp_path):
         "-o",
         "json",
         "--no-pager",
-        "--after-cursor",
-        first_cursor,
+        f"--after-cursor={first_cursor}",
     ]
     assert [record["subject"]["id"] for record in records] == [
         "compute-01",
@@ -278,16 +280,111 @@ def test_an_entry_from_another_unit_is_not_matched():
     assert collector.poll(1797990000.0) == []
 
 
-def test_a_cursor_the_journal_no_longer_has_is_a_gap_and_a_fresh_start():
+def test_a_cursor_the_journal_no_longer_has_is_a_gap_that_names_the_skipped_window():
     journal = Journal(DAY1_JOURNAL)
-    journal.fail = "journalctl: exit 1: Failed to seek to cursor: Invalid argument"
+    journal.fail = CommandError(
+        "/usr/bin/journalctl -u slurmctld --after-cursor=s=gone: exit 1: "
+        "Failed to seek to cursor: Invalid argument",
+        1,
+        "Failed to seek to cursor: Invalid argument\n",
+    )
     collector = JournalCollector(
         "slurmctld", run=journal, journalctl="journalctl", cell="slurm-lab", commit="x1y2"
     )
     collector.restore({"cursor": "s=gone"})
-    with pytest.raises(AdapterError, match="cursor"):
+    with pytest.raises(AdapterError, match="skipped"):
         collector.poll(1797990000.0)
     assert collector.save() == {"cursor": None, "since": 1797990000}
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        AdapterError("/usr/bin/journalctl -u slurmctld -o json --after-cursor=s=abc: timed out after 120 s"),
+        CommandError(
+            "/usr/bin/journalctl --after-cursor=s=abc: exit 1: busy", 1, "Failed to open journal: busy"
+        ),
+    ],
+    ids=["timeout", "other-exit"],
+)
+def test_any_other_journal_failure_keeps_the_cursor(failure):
+    journal = Journal(DAY1_JOURNAL)
+    journal.fail = failure
+    collector = JournalCollector(
+        "slurmctld", run=journal, journalctl="journalctl", cell="slurm-lab", commit="x1y2"
+    )
+    collector.restore({"cursor": "s=abc"})
+    with pytest.raises(AdapterError):
+        collector.poll(1797990000.0)
+    assert collector.save()["cursor"] == "s=abc"
+
+
+def test_an_entry_that_cannot_be_read_leaves_the_cursor_where_it_was():
+    lines = [*DAY1_JOURNAL[:5], "not json", *DAY1_JOURNAL[5:]]
+    journal = Journal(lines)
+    first_cursor = json.loads(DAY1_JOURNAL[0])["__CURSOR"]
+    collector = JournalCollector(
+        "slurmctld", run=journal, journalctl="journalctl", cell="slurm-lab", commit="x1y2"
+    )
+    collector.restore({"cursor": first_cursor})
+    with pytest.raises(AdapterError, match="not JSON"):
+        collector.poll(1797990000.0)
+    assert collector.save()["cursor"] == first_cursor
+
+
+def test_a_hostlist_that_cannot_be_read_is_a_gap_not_a_cell_wide_match():
+    entry = next(
+        json.loads(line) for line in DAY1_JOURNAL[1:] if '"_SYSTEMD_UNIT":"slurmctld.service"' in line
+    )
+    entry["MESSAGE"] = "slurmctld: error: Nodes compute-[01- not responding"
+    journal = Journal([DAY1_JOURNAL[0], json.dumps(entry)])
+    collector = JournalCollector(
+        "slurmctld", run=journal, journalctl="journalctl", cell="slurm-lab", commit="x1y2"
+    )
+    collector.restore({"cursor": json.loads(DAY1_JOURNAL[0])["__CURSOR"]})
+    (gap,) = collector.poll(1797990000.0)
+    assert gap["kind"] == "collector.gap"
+    assert "hostlist" in gap["payload"]["error"]
+    assert check_record(gap) == []
+
+
+def test_a_health_log_that_is_a_symlink_is_not_followed(tmp_path):
+    write_logs(tmp_path, {"compute-01": PASSING[:1]})
+    collector = health(tmp_path)
+    collector.poll(1000.0)
+    secret = tmp_path / "secret"
+    secret.write_text("orbit_" + "s" * 40 + "\n")
+    log = tmp_path / "compute-02" / "slurm-healthcheck.log"
+    log.parent.mkdir()
+    log.symlink_to(secret)
+    (gap,) = collector.poll(1005.0)
+    assert gap["kind"] == "collector.gap"
+    assert "orbit_" not in json.dumps(gap)
+
+
+def test_a_health_log_owned_by_someone_else_is_refused(tmp_path):
+    write_logs(tmp_path, {"compute-01": PASSING[:1]})
+    collector = HealthLogCollector(
+        (str(tmp_path / "*" / "slurm-healthcheck.log"),),
+        cell="slurm-lab",
+        commit="x1y2",
+        owners={os.getuid() + 1},
+    )
+    collector.poll(1000.0)
+    write_logs(tmp_path, {"compute-01": PASSING[1:2]})
+    (gap,) = collector.poll(1005.0)
+    assert gap["kind"] == "collector.gap"
+    assert "owned by" in gap["payload"]["error"]
+
+
+def test_a_flood_of_bad_lines_is_one_gap_with_a_count_and_a_short_sample(tmp_path):
+    write_logs(tmp_path, {"compute-01": PASSING[:1]})
+    collector = health(tmp_path)
+    collector.poll(1000.0)
+    write_logs(tmp_path, {"compute-01": ["garbage " + "g" * 600] + ["garbage " + "g" * 160] * 4999})
+    (gap,) = collector.poll(1005.0)
+    assert "5000 line(s) refused" in gap["payload"]["error"]
+    assert len(gap["raw"]) <= 200
 
 
 @pytest.mark.parametrize("ts", ["1" * 310, "-5", "true", "17979824480000"])

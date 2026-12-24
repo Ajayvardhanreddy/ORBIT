@@ -20,14 +20,17 @@ Both only read. Neither writes anything outside the agent's state.
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import json
 import os
+import pwd
 import re
+import stat
 from collections.abc import Callable
 from typing import Any
 
-from orbit.agent.adapters.base import AdapterError
+from orbit.agent.adapters.base import AdapterError, CommandError
 from orbit.agent.collectors.base import Collector
 from orbit.agent.collectors.patterns import PATTERNS, match_line
 from orbit.core.evidence import check_record, make_record
@@ -36,8 +39,17 @@ _NODE = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 _HEALTH_LINE = re.compile(rf"^(?P<time>\S+) (?P<host>{_NODE}) slurm-healthcheck: (?P<body>\{{.*)$")
 _NODE_NAME = re.compile(rf"^{_NODE}$")
 READ_LIMIT = 1 << 20
+REFUSED_SAMPLE = 200
 MAX_TS = 1 << 33  # epoch seconds, the year 2242
 MAX_DETAIL = 500
+
+
+def _log_owners() -> set[int]:
+    """The users that may own a forwarded log: root, and syslog where it exists."""
+    owners = {0}
+    with contextlib.suppress(KeyError):
+        owners.add(pwd.getpwnam("syslog").pw_uid)
+    return owners
 
 
 def _check(check: dict[str, Any]) -> dict[str, Any]:
@@ -95,9 +107,12 @@ class HealthLogCollector(Collector):
     label = "journal"
     source = "syslog"
 
-    def __init__(self, patterns: tuple[str, ...], cell: str, commit: str) -> None:
+    def __init__(
+        self, patterns: tuple[str, ...], cell: str, commit: str, owners: set[int] | None = None
+    ) -> None:
         super().__init__()
         self._patterns = patterns
+        self._owners = owners if owners is not None else _log_owners()
         self._cell = cell
         self._collector = f"{self.label}@{commit}"
         self._files: dict[str, list[int]] = {}
@@ -120,8 +135,22 @@ class HealthLogCollector(Collector):
 
     def _read(self, path: str, node: str, now: float) -> list[dict[str, Any]]:
         try:
-            with open(path, "rb") as handle:
+            # Never follow a link: whoever can write /var/log/remote must not be able to point
+            # the agent at a file only the agent can read.
+            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError as error:
+            return [self._gap(path, f"cannot open {path}: {error.strerror}", None, now)]
+        try:
+            with os.fdopen(descriptor, "rb") as handle:
                 info = os.fstat(handle.fileno())
+                if not stat.S_ISREG(info.st_mode):
+                    return [self._gap(path, f"{path} is not a regular file", None, now)]
+                if info.st_uid not in self._owners:
+                    return [
+                        self._gap(
+                            path, f"{path} is owned by uid {info.st_uid}, not by the log writer", None, now
+                        )
+                    ]
                 inode, offset = self._files.get(path, [info.st_ino, 0])
                 if not self._started:
                     self._files[path] = [info.st_ino, info.st_size]
@@ -135,12 +164,13 @@ class HealthLogCollector(Collector):
         complete = chunk[: chunk.rfind(b"\n") + 1]
         self._files[path] = [info.st_ino, offset + len(complete)]
         records = []
+        refused: list[tuple[str, str]] = []
         for raw_line in complete.splitlines():
             line = raw_line.decode("utf-8", errors="replace")
             try:
                 payload, ts = parse_health_line(line, node)
             except ValueError as error:
-                records.append(self._gap(path, f"line refused: {error}", line, now))
+                refused.append((str(error), line))
                 continue
             record = make_record(
                 cell=self._cell,
@@ -155,9 +185,14 @@ class HealthLogCollector(Collector):
             )
             problems = check_record(record)
             if problems:
-                records.append(self._gap(path, "line refused: " + "; ".join(problems), line, now))
+                refused.append(("; ".join(problems), line))
             else:
                 records.append(record)
+        if refused:
+            # One gap per file per poll, so a flood of bad lines cannot fill the spool.
+            first_error, first_line = refused[0]
+            error = f"{len(refused)} line(s) refused in {path}; the first: {first_error}"
+            records.append(self._gap(path, error, first_line[:REFUSED_SAMPLE], now))
         return records
 
     def poll(self, now: float) -> list[dict[str, Any]]:
@@ -201,7 +236,7 @@ class JournalCollector(Collector):
         journalctl: str,
         cell: str,
         commit: str,
-        timeout: float = 30.0,
+        timeout: float = 120.0,
     ) -> None:
         super().__init__()
         self.name = f"journal.{unit}"
@@ -216,23 +251,31 @@ class JournalCollector(Collector):
         self._since: int | None = None
 
     def command(self) -> str:
-        return f"journalctl -u {self._unit} -o json --no-pager --after-cursor CURSOR"
+        return f"journalctl -u {self._unit} -o json --no-pager --after-cursor=CURSOR"
 
     def poll(self, now: float) -> list[dict[str, Any]]:
         argv = [self._journalctl, "-u", self._unit, "-o", "json", "--no-pager"]
         if self._cursor:
-            argv += ["--after-cursor", self._cursor]
+            argv.append(f"--after-cursor={self._cursor}")
         else:
             if self._since is None:
                 self._since = int(now)
             argv += ["--since", f"@{self._since}"]
         try:
             output = self._run(argv, self._timeout)
-        except AdapterError as error:
-            if "cursor" in str(error).lower():
+        except CommandError as error:
+            # Only journalctl's own words about the cursor count, never the argv in the message.
+            if self._cursor and "cursor" in error.stderr.lower():
+                skipped_from = self._cursor
                 self._cursor, self._since = None, int(now)
+                said = error.stderr.strip()[:200]
+                raise AdapterError(
+                    f"journalctl -u {self._unit} no longer has the saved cursor ({said}). "
+                    f"Entries after cursor {skipped_from[:80]} up to {int(now)} are skipped."
+                ) from None
             raise
         records = []
+        cursor = self._cursor
         for text in output.splitlines():
             try:
                 entry = json.loads(text)
@@ -240,10 +283,12 @@ class JournalCollector(Collector):
                 raise AdapterError(f"journalctl -u {self._unit}: an entry is not JSON") from None
             if not isinstance(entry, dict) or not isinstance(entry.get("__CURSOR"), str):
                 raise AdapterError(f"journalctl -u {self._unit}: an entry has no cursor")
-            self._cursor = entry["__CURSOR"]
+            cursor = entry["__CURSOR"]
             if entry.get("_SYSTEMD_UNIT") != f"{self._unit}.service":
                 continue
             records += self._match(entry, now)
+        # The place moves only when the whole batch was read.
+        self._cursor = cursor
         return records
 
     def _match(self, entry: dict[str, Any], now: float) -> list[dict[str, Any]]:
@@ -261,8 +306,21 @@ class JournalCollector(Collector):
         for pattern in self._patterns:
             try:
                 nodes = match_line(pattern, message)
-            except ValueError:
-                nodes = []
+            except ValueError as error:
+                records.append(
+                    make_record(
+                        cell=self._cell,
+                        source=self.source,
+                        kind="collector.gap",
+                        subject=("cell", self._cell),
+                        payload={"collector": self.name, "command": self.command(),
+                                 "error": f"{pattern.id} matched but its {error}", "since": now},
+                        collector=self._collector,
+                        observed_at=now,
+                        raw=message,
+                    )
+                )  # fmt: skip
+                continue
             if nodes is None:
                 continue
             subjects = [("node", node) for node in nodes] or [("cell", self._cell)]
