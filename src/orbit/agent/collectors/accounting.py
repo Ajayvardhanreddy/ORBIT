@@ -1,27 +1,34 @@
 """The accounting collectors: jobs that ended, from ``sacct``, and node events, from
 ``sacctmgr show event``. Each runs once a minute, not every poll, to spare slurmdbd.
 
-Each asks for a window that starts five minutes before its last successful poll, so a job or
-an event that accounting stored late is still seen, and remembers what it already recorded,
-across restarts, so the overlap writes nothing twice. A first start looks back one day.
+Each reads the time since its last covered moment, minus five minutes so a job or an event
+that accounting stored late is still seen, in windows of at most one hour, up to six windows
+a poll. Its place moves forward after each window that was read, so a long outage is caught
+up six hours a minute and a window that cannot be read never undoes the ones before it. What
+was already recorded is remembered across restarts, so the overlap writes nothing twice. A
+first start looks back one hour.
 
 Ended jobs: one ``job.ended`` per job, timed at its end. Node events: an
 ``accounting.node_event`` when an event is first seen, timed at its start, and another when
-it gains an end. The event's user is what accounting stored, which is not always who asked:
-a drain asked for by root while a job ran was stored as ``slurm(64030)`` when it finished
-draining (scheduler-facts 1.4). Who and when come from the node's own reason fields.
+it gains an end. A row that cannot be read is one gap, and the rest still count. The event's
+user is what accounting stored, which is not always who asked: a drain asked for by root
+while a job ran was stored as ``slurm(64030)`` when it finished draining (scheduler-facts
+1.4). Who and when come from the node's own reason fields.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from orbit.agent.adapters.base import AdapterError
 from orbit.agent.adapters.slurm import SlurmAdapter, utc_text
 from orbit.agent.collectors.base import Collector
 from orbit.core.evidence import make_record
 
 OVERLAP_S = 300
-FIRST_LOOK_BACK_S = 86400
+FIRST_LOOK_BACK_S = 3600
+WINDOW_S = 3600
+MAX_WINDOWS = 6
 KEEP_S = 2 * 86400
 
 
@@ -35,8 +42,43 @@ class _Windowed(Collector):
         self._collector = f"{self.label}@{commit}"
         self._last_poll: float | None = None
 
-    def _since(self, now: float) -> float:
-        return now - FIRST_LOOK_BACK_S if self._last_poll is None else self._last_poll - OVERLAP_S
+    def _windows(self, now: float) -> list[tuple[float, float]]:
+        start = now - FIRST_LOOK_BACK_S if self._last_poll is None else self._last_poll - OVERLAP_S
+        windows = []
+        while start < now and len(windows) < MAX_WINDOWS:
+            end = min(now, start + WINDOW_S)
+            windows.append((start, end))
+            start = end
+        return windows
+
+    def _read(self, since: float, until: float, now: float) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    def poll(self, now: float) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        for number, (since, until) in enumerate(self._windows(now)):
+            try:
+                records += self._read(since, until, now)
+            except AdapterError as error:
+                if number == 0:
+                    raise
+                # Keep what the windows before this one gave; the loop records the failure.
+                gap = {
+                    "collector": self.name,
+                    "command": self.command(),
+                    "error": str(error)[:2000],
+                    "since": now,
+                }
+                records.append(
+                    self._record("collector.gap", self.source, ("cell", self._cell), gap, now, None, None)
+                )
+                break
+            self._last_poll = until
+        self._prune(now)
+        return records
+
+    def _prune(self, now: float) -> None:
+        raise NotImplementedError
 
     def _record(self, kind: str, source: str, subject: tuple[str, str], payload: dict[str, Any], now: float,
                 ts: float | None, raw: str | None) -> dict[str, Any]:  # fmt: skip
@@ -63,12 +105,11 @@ class EndedJobCollector(_Windowed):
         self._done: dict[str, int] = {}
 
     def command(self) -> str:
-        return "sacct --json -a -S SINCE"
+        return "sacct --json -a -S SINCE -E UNTIL"
 
-    def poll(self, now: float) -> list[dict[str, Any]]:
-        jobs = self._adapter.ended_jobs(self._since(now))
+    def _read(self, since: float, until: float, now: float) -> list[dict[str, Any]]:
         records = []
-        for job in jobs:
+        for job in self._adapter.ended_jobs(since, until):
             if job["id"] in self._done:
                 continue
             payload = {key: job[key] for key in ("state", "exit_code", "signal", "nodes", "start", "end",
@@ -79,9 +120,10 @@ class EndedJobCollector(_Windowed):
                 )
             )
             self._done[job["id"]] = job["end"]
-        self._last_poll = now
-        self._done = {key: end for key, end in self._done.items() if end >= now - KEEP_S}
         return records
+
+    def _prune(self, now: float) -> None:
+        self._done = {key: end for key, end in self._done.items() if end >= now - KEEP_S}
 
     def save(self) -> dict[str, Any]:
         return {"last_poll": self._last_poll, "done": dict(self._done)}
@@ -105,10 +147,10 @@ class NodeEventCollector(_Windowed):
         self._seen: dict[str, int | None] = {}
 
     def command(self) -> str:
-        return "sacctmgr show event Start=SINCE -P"
+        return "sacctmgr show event Start=SINCE End=UNTIL -P"
 
-    def poll(self, now: float) -> list[dict[str, Any]]:
-        events = self._adapter.node_events(self._since(now))
+    def _read(self, since: float, until: float, now: float) -> list[dict[str, Any]]:
+        events, problems = self._adapter.node_events(since, until)
         records = []
         for event in events:
             key = f"{event['node']}|{event['start']}|{event['state']}"
@@ -132,9 +174,16 @@ class NodeEventCollector(_Windowed):
                     raw,
                 )
             )
-        self._last_poll = now
-        self._seen = {key: end for key, end in self._seen.items() if end is None or end >= now - KEEP_S}
+        if problems:
+            error = f"{len(problems)} event row(s) could not be read; the first: {problems[0]}"
+            gap = {"collector": self.name, "command": self.command(), "error": error[:2000], "since": now}
+            records.append(
+                self._record("collector.gap", self.source, ("cell", self._cell), gap, now, None, None)
+            )
         return records
+
+    def _prune(self, now: float) -> None:
+        self._seen = {key: end for key, end in self._seen.items() if end is None or end >= now - KEEP_S}
 
     def save(self) -> dict[str, Any]:
         return {"last_poll": self._last_poll, "seen": dict(self._seen)}

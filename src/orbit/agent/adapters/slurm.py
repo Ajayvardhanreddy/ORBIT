@@ -346,33 +346,38 @@ def parse_ended_jobs(text: str) -> list[dict[str, Any]]:
     return ended
 
 
-def parse_node_events(text: str) -> list[dict[str, Any]]:
-    """Read ``sacctmgr show event Start=... -P``: node events, cluster events left out.
-    Times are UTC because the agent runs its commands with TZ=UTC."""
+def parse_node_events(text: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """Read ``sacctmgr show event Start=... End=... -P``: node events, cluster events left
+    out, and the rows that could not be read. Times are UTC because the agent runs its
+    commands with TZ=UTC. ``-P`` does not escape ``|`` inside a reason, so the five fields
+    before the reason are taken from the left and the user from the right."""
     lines = [line for line in text.splitlines() if line.strip()]
     if not lines or lines[0].split("|") != _EVENT_HEADER:
         raise AdapterError("sacctmgr show event: the header is not " + "|".join(_EVENT_HEADER))
-    events = []
+    events, problems = [], []
     for line in lines[1:]:
         fields = line.split("|")
-        if len(fields) != len(_EVENT_HEADER):
-            raise AdapterError(
-                f"sacctmgr show event: a row has {len(fields)} fields, not {len(_EVENT_HEADER)}"
-            )
-        row = dict(zip(_EVENT_HEADER, fields, strict=True))
-        if not row["NodeName"]:
+        if len(fields) < len(_EVENT_HEADER):
+            problems.append(f"a row has {len(fields)} fields, not {len(_EVENT_HEADER)}: {line[:200]}")
             continue
-        events.append(
-            {
-                "node": row["NodeName"],
-                "state": row["State"],
-                "reason": row["Reason"] or None,
-                "start": _utc_epoch(row["TimeStart"]),
-                "end": _utc_epoch(row["TimeEnd"]),
-                "user": row["User"] or None,
-            }
-        )
-    return events
+        node, start, end, state = fields[1:5]
+        reason, user = "|".join(fields[5:-1]), fields[-1]
+        if not node:
+            continue
+        try:
+            events.append(
+                {
+                    "node": node,
+                    "state": state,
+                    "reason": reason or None,
+                    "start": _utc_epoch(start),
+                    "end": _utc_epoch(end),
+                    "user": user or None,
+                }
+            )
+        except AdapterError as error:
+            problems.append(f"{error}: {line[:200]}")
+    return events, problems
 
 
 def run_command(argv: list[str], timeout: float) -> str:
@@ -440,14 +445,14 @@ class SlurmAdapter:
     def partitions(self) -> list[PartitionState]:
         return parse_partitions(self._run(self.partition_command(), self._timeout))
 
-    def ended_job_command(self, since: float) -> list[str]:
-        return [self._sacct, "--json", "-a", "-S", utc_text(since)]
+    def ended_job_command(self, since: float, until: float) -> list[str]:
+        return [self._sacct, "--json", "-a", "-S", utc_text(since), "-E", utc_text(until)]
 
-    def ended_jobs(self, since: float) -> list[dict[str, Any]]:
-        return parse_ended_jobs(self._run(self.ended_job_command(since), self._timeout))
+    def ended_jobs(self, since: float, until: float) -> list[dict[str, Any]]:
+        return parse_ended_jobs(self._run(self.ended_job_command(since, until), self._timeout))
 
-    def node_event_command(self, since: float) -> list[str]:
-        return [self._sacctmgr, "show", "event", f"Start={utc_text(since)}", "-P"]
+    def node_event_command(self, since: float, until: float) -> list[str]:
+        return [self._sacctmgr, "show", "event", f"Start={utc_text(since)}", f"End={utc_text(until)}", "-P"]
 
-    def node_events(self, since: float) -> list[dict[str, Any]]:
-        return parse_node_events(self._run(self.node_event_command(since), self._timeout))
+    def node_events(self, since: float, until: float) -> tuple[list[dict[str, Any]], list[str]]:
+        return parse_node_events(self._run(self.node_event_command(since, until), self._timeout))
