@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.adapters.base import AdapterError
 from orbit.agent.collectors.confwatch import ConfigCollector, parse_slurm_conf
 from orbit.core.evidence import check_record
 
@@ -52,7 +51,7 @@ def test_the_first_look_is_a_baseline_revision_with_nothing_before(tmp_path):
     assert record["payload"]["sha256"] == hashlib.sha256(LAB_CONF.encode()).hexdigest()
     assert record["payload"]["previous_sha256"] is None
     assert record["payload"]["diff"] is None
-    assert record["payload"]["changed_keys"] == []
+    assert record["payload"]["changed_keys"] is None
     assert record["raw"] == LAB_CONF
     assert check_record(record) == []
     assert collector.poll(1010.0) == []
@@ -108,9 +107,75 @@ def test_only_the_current_copy_is_kept(tmp_path):
     assert [path.name for path in kept] == [hashlib.sha256(conf.read_bytes()).hexdigest()]
 
 
-def test_a_config_that_cannot_be_read_is_an_error(tmp_path):
+def test_a_config_that_cannot_be_read_is_a_gap_naming_it(tmp_path):
     collector = ConfigCollector(
         (str(tmp_path / "missing.conf"),), tmp_path / "state", cell="slurm-lab", commit="x1y2"
     )
-    with pytest.raises(AdapterError, match=r"missing\.conf"):
-        collector.poll(1000.0)
+    (gap,) = collector.poll(1000.0)
+    assert gap["kind"] == "collector.gap"
+    assert "missing.conf" in gap["payload"]["error"]
+    assert check_record(gap) == []
+
+
+def test_a_hash_in_the_state_file_that_is_not_a_hash_is_ignored(tmp_path):
+    collector, conf = watcher(tmp_path)
+    secret = tmp_path / "secret"
+    secret.write_text("orbit_" + "s" * 40)
+    collector.restore({"hashes": {str(conf): str(secret)}})
+    (record,) = collector.poll(1000.0)
+    assert record["payload"]["previous_sha256"] is None
+    assert "orbit_" not in json.dumps(record)
+    assert secret.exists()
+
+
+def test_a_kept_copy_that_does_not_match_its_name_is_not_used_as_before(tmp_path):
+    collector, conf = watcher(tmp_path)
+    collector.poll(1000.0)
+    (copy,) = (tmp_path / "state" / "confwatch").iterdir()
+    copy.write_text("")
+    conf.write_text(LAB_CONF + "MaxJobCount=5000\n")
+    (record,) = collector.poll(1010.0)
+    assert record["payload"]["previous_sha256"] == copy.name
+    assert record["payload"]["diff"] is None
+    assert record["payload"]["changed_keys"] is None
+
+
+def test_a_file_that_cannot_be_read_costs_no_other_file_its_revision(tmp_path):
+    conf = tmp_path / "slurm.conf"
+    conf.write_text(LAB_CONF)
+    missing = tmp_path / "gres.conf"
+    collector = ConfigCollector(
+        (str(conf), str(missing)), tmp_path / "state", cell="slurm-lab", commit="x1y2"
+    )
+    collector.poll(1000.0)
+    conf.write_text(LAB_CONF + "MaxJobCount=5000\n")
+    revision, *rest = collector.poll(1010.0)
+    assert revision["kind"] == "config.revision"
+    assert rest == []
+    third = ConfigCollector((str(conf), str(missing)), tmp_path / "other", cell="slurm-lab", commit="x1y2")
+    kinds = [record["kind"] for record in third.poll(1000.0)]
+    assert kinds == ["config.revision", "collector.gap"]
+    assert [record["kind"] for record in third.poll(1010.0)] == []
+
+
+def test_a_rewrite_that_changes_many_keys_is_cut_and_says_so(tmp_path):
+    collector, conf = watcher(tmp_path)
+    collector.poll(1000.0)
+    conf.write_text(LAB_CONF + "".join(f"Key{number}=1\n" for number in range(800)))
+    (record,) = collector.poll(1010.0)
+    assert len(record["payload"]["changed_keys"]) == 500
+    assert record["payload"]["truncated"] is True
+
+
+def test_a_password_in_the_config_never_leaves_the_host(tmp_path):
+    collector, conf = watcher(tmp_path)
+    conf.write_text(LAB_CONF + "AccountingStoragePass=hunter2\n")
+    (baseline,) = collector.poll(1000.0)
+    assert "hunter2" not in json.dumps(baseline)
+    conf.write_text(LAB_CONF + "AccountingStoragePass=correct-horse\n")
+    (record,) = collector.poll(1010.0)
+    text = json.dumps(record)
+    assert "hunter2" not in text and "correct-horse" not in text
+    assert record["payload"]["changed_keys"] == [
+        {"scope": "global", "key": "AccountingStoragePass", "before": "REDACTED", "after": "REDACTED"}
+    ]

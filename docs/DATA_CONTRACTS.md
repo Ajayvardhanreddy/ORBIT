@@ -152,6 +152,12 @@ again when it gains an end. Its `user` is what accounting stored, which is not a
 asked (scheduler-facts 1.4). The agent runs scheduler commands with `TZ=UTC`, so the
 wall-clock times they take and print are UTC.
 
+A `config.revision` without the earlier text, on a first look or when the kept copy is
+missing or does not match its hash, has `diff` and `changed_keys` null, never an empty list.
+`changed_keys` holds at most 500 keys, with `truncated: true` when it was cut. The value of
+any key whose name holds `pass` or `secret` is `REDACTED` in `raw`, `diff` and
+`changed_keys`, so it never leaves the admin host.
+
 The node probe runs in the poll after a node goes out of service, then every five minutes
 while it stays out, at most two nodes per poll. Only a host ssh could not connect to
 (a connection timeout, a refusal, no route) is `reachable: false`. Every other failure, such
