@@ -153,9 +153,11 @@ asked (scheduler-facts 1.4). The agent runs scheduler commands with `TZ=UTC`, so
 wall-clock times they take and print are UTC.
 
 The node probe runs in the poll after a node goes out of service, then every five minutes
-while it stays out, at most two nodes per poll. A host that does not answer is
-`reachable: false`. A probe that cannot authenticate is a `collector.gap`, never an
-unreachable node.
+while it stays out, at most two nodes per poll. Only a host ssh could not connect to
+(a connection timeout, a refusal, no route) is `reachable: false`. Every other failure, such
+as a refused key, a changed host key, a name that does not resolve, the probe exiting
+non-zero or an answer about another node, is a `collector.gap` naming the node, never an
+unreachable node. A failed on-demand health check is a gap too.
 
 The first log patterns: `slurmctld.node_not_responding`, `slurmctld.invalid_registration`,
 `kernel.oom_kill`, `slurmd.oom_event`. A pattern is a named regular expression kept in one

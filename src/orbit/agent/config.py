@@ -15,6 +15,8 @@ from pathlib import Path
 SCHEDULERS = ("slurm",)
 _CELL = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 _COMMIT = re.compile(r"^[0-9a-z]{4,40}$")
+_USER = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+_SAFE_PATH = re.compile(r"^/[A-Za-z0-9/._-]{1,255}$")
 _UNIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$")
 
 
@@ -101,6 +103,20 @@ def load_config(path: str | Path) -> AgentConfig:
     ):
         raise ConfigError("confwatch.paths: a list of absolute paths of at most 128 characters")
     probe = data.get("probe", {})
+    if not isinstance(probe, dict):
+        raise ConfigError("probe: must be a table")
+    probe_user = probe.get("user", "orbit-probe")
+    if not isinstance(probe_user, str) or not _USER.match(probe_user):
+        raise ConfigError("probe.user: a unix user name such as orbit-probe")
+    probe_paths = {}
+    for key, default in (
+        ("ssh_key", "/var/lib/orbit-agent/probe_key"),
+        ("known_hosts", "/var/lib/orbit-agent/known_hosts"),
+    ):
+        value = probe.get(key, default)
+        if not isinstance(value, str) or not _SAFE_PATH.match(value):
+            raise ConfigError(f"probe.{key}: an absolute path of letters, digits, / . _ and -")
+        probe_paths[key] = Path(value)
     return AgentConfig(
         cell=cell,
         scheduler=scheduler,
@@ -113,7 +129,7 @@ def load_config(path: str | Path) -> AgentConfig:
         health_logs=tuple(health_logs),
         journal_units=tuple(units),
         config_paths=tuple(config_paths),
-        probe_user=str(probe.get("user", "orbit-probe")),
-        probe_key=Path(probe.get("ssh_key", "/var/lib/orbit-agent/probe_key")),
-        probe_known_hosts=Path(probe.get("known_hosts", "/var/lib/orbit-agent/known_hosts")),
+        probe_user=probe_user,
+        probe_key=probe_paths["ssh_key"],
+        probe_known_hosts=probe_paths["known_hosts"],
     )

@@ -310,6 +310,10 @@ def test_the_config_from_the_contract_loads(tmp_path):
         ({"journal.units": '["slurmctld; id"]'}, "journal.units"),
         ({"journal.units": '"slurmctld"'}, "journal.units"),
         ({"confwatch.paths": '["slurm.conf"]'}, "confwatch.paths"),
+        ({"probe": '"orbit-probe"'}, "probe"),
+        ({"probe.user": '"-oProxyCommand=id"'}, "probe.user"),
+        ({"probe.known_hosts": '"/var/lib/orbit agent/known_hosts"'}, "probe.known_hosts"),
+        ({"probe.ssh_key": '"/var/lib/%u/key"'}, "probe.ssh_key"),
         ({"confwatch.paths": json.dumps(["/" + "x" * 128])}, "confwatch.paths"),
     ],
 )

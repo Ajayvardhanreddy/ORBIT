@@ -6,13 +6,19 @@ It runs over SSH as ``orbit-probe`` with the forced-command key, so the node run
 to syslog (D-25). The agent also tries the daemon's port from the admin host itself.
 
 When: a node is probed in the poll after it goes out of service, then every five minutes
-while it stays out, at most two nodes per poll so a slow host cannot hold up the loop.
+while it stays out, at most two nodes per poll.
 
-What it records: ``probe.node`` and, when the node answered, ``probe.health_check``. A host
-that does not answer is ``reachable: false``. A probe that cannot authenticate (a refused
-key, a changed host key, a key that will not load) is not a fact about the node, so it is an
-error, which the loop turns into one ``collector.gap``. It never says a node is unreachable
-because the agent's own key or config is wrong.
+What it records: ``probe.node`` and, when the node answered, ``probe.health_check``. Only a
+host that ssh could not connect to (exit 255 with a connection timeout, a refusal or no
+route) is ``reachable: false``. Anything else says nothing about the node: a refused key, a
+changed host key, a name the admin host cannot resolve, ssh missing, the probe exiting
+non-zero, a hang after connecting, an answer that is not about the node. Each of those is a
+``collector.gap`` naming the node, and the probe goes on with the next node. So is a failed
+on-demand health check.
+
+How long: each ssh call may take 30 s, more than the probe's own worst case (two systemctl
+calls of 10 s each). Two nodes per poll can therefore hold up a poll by about two minutes
+in the worst case, when both hosts connect and then hang.
 """
 
 from __future__ import annotations
@@ -25,7 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from orbit.agent.adapters.base import AdapterError
+from orbit.agent.adapters.base import AdapterError, CommandError
 from orbit.agent.collectors.base import Collector
 from orbit.agent.collectors.journal import parse_health_body
 from orbit.core.evidence import make_record
@@ -34,8 +40,13 @@ REPEAT_S = 300.0
 MAX_PER_POLL = 2
 DEFAULT_PORT = 6818
 _NODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-_NOT_ABOUT_THE_NODE = ("Host key verification failed", "Permission denied", "Load key", "no such identity",
-                       "REMOTE HOST IDENTIFICATION HAS CHANGED", "Bad configuration option")  # fmt: skip
+# ssh's own messages when it could not reach the host at all (exit 255).
+_HOST_SILENT = ("Connection timed out", "Connection refused", "No route to host", "Network is unreachable",
+                "Operation timed out")  # fmt: skip
+
+
+class _NotAboutTheNode(Exception):
+    """The probe failed for a reason that says nothing about the node."""
 
 
 def tcp_reachable(host: str, port: int, timeout: float) -> bool:
@@ -61,7 +72,7 @@ class NodeProbeCollector(Collector):
         cell: str,
         commit: str,
         connect: Callable[[str, int, float], bool] = tcp_reachable,
-        timeout: float = 15.0,
+        timeout: float = 30.0,
     ) -> None:
         super().__init__()
         self._run = run
@@ -88,19 +99,34 @@ class NodeProbeCollector(Collector):
 
     def _argv(self, node: str, mode: str) -> list[str]:
         return [
-            self._ssh, "-n", "-i", str(self._key), "-o", "BatchMode=yes",
-            "-o", f"UserKnownHostsFile={self._known_hosts}", "-o", "StrictHostKeyChecking=yes",
-            "-o", "ConnectTimeout=5", f"{self._user}@{node}", mode,
+            self._ssh, "-F", "none", "-n", "-i", str(self._key), "-o", "IdentitiesOnly=yes",
+            "-o", "BatchMode=yes", "-o", f"UserKnownHostsFile={self._known_hosts}",
+            "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5", "-o", "LogLevel=ERROR",
+            f"{self._user}@{node}", mode,
         ]  # fmt: skip
 
     def _ask(self, node: str, mode: str) -> tuple[str | None, str | None]:
-        """The probe's answer, or None and the reason the host did not answer."""
+        """The probe's answer, or None and ssh's words when the host could not be reached.
+        Raises _NotAboutTheNode for every other failure."""
         try:
             return self._run(self._argv(node, mode), self._timeout), None
+        except CommandError as error:
+            if error.returncode == 255 and any(sign in error.stderr for sign in _HOST_SILENT):
+                return None, error.stderr.strip()[-500:]
+            raise _NotAboutTheNode(f"probe {mode} of {node}: {error}") from None
         except AdapterError as error:
-            if any(sign in str(error) for sign in _NOT_ABOUT_THE_NODE):
-                raise AdapterError(f"the probe cannot authenticate to {node}: {error}") from None
-            return None, str(error)
+            raise _NotAboutTheNode(f"probe {mode} of {node}: {error}") from None
+
+    def _gap(self, error: str, now: float) -> dict[str, Any]:
+        return make_record(
+            cell=self._cell,
+            source=self.source,
+            kind="collector.gap",
+            subject=("cell", self._cell),
+            payload={"collector": self.name, "command": self.command(), "error": error[:2000], "since": now},
+            collector=self._collector,
+            observed_at=now,
+        )
 
     def _record(self, kind: str, node: str, payload: dict[str, Any], now: float, ts: float | None, raw: str):
         return make_record(
@@ -116,7 +142,7 @@ class NodeProbeCollector(Collector):
         )
 
     def _probe(self, node: str, now: float) -> list[dict[str, Any]]:
-        answer, problem = self._ask(node, "node")
+        answer, silent = self._ask(node, "node")
         facts: dict[str, Any] = {}
         if answer is not None:
             try:
@@ -124,38 +150,44 @@ class NodeProbeCollector(Collector):
             except ValueError:
                 facts = {}
             if not isinstance(facts, dict) or facts.get("node") != node:
-                answer, problem, facts = None, f"the probe's answer is not about {node}: {answer[:200]}", {}
+                raise _NotAboutTheNode(
+                    f"probe node of {node}: the answer is not about {node}: {answer[:200]}"
+                )
         port = facts.get("port")
         if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
             port = DEFAULT_PORT
+
+        def fact(key: str, kind: type) -> Any:
+            value = facts.get(key)
+            return (
+                value if isinstance(value, kind) and not (kind is int and isinstance(value, bool)) else None
+            )
+
         payload = {
             "reachable": answer is not None,
-            "daemon_active": facts.get("daemon_active")
-            if isinstance(facts.get("daemon_active"), bool)
-            else None,
-            "daemon_process_state": facts.get("daemon_process_state")
-            if isinstance(facts.get("daemon_process_state"), str)
-            else None,
-            "port_listening": facts.get("port_listening")
-            if isinstance(facts.get("port_listening"), bool)
-            else None,
+            "daemon_active": fact("daemon_active", bool),
+            "daemon_process_state": fact("daemon_process_state", str),
+            "port_listening": fact("port_listening", bool),
             "port_reachable_from_admin_host": self._connect(node, port, 3.0),
-            "uptime_s": facts.get("uptime_s") if isinstance(facts.get("uptime_s"), int) else None,
+            "uptime_s": fact("uptime_s", int),
         }
         records = [
             self._record(
-                "probe.node", node, payload, now, None, answer if answer is not None else problem or ""
+                "probe.node", node, payload, now, None, answer if answer is not None else silent or ""
             )
         ]
         if answer is None:
             return records
-        health, _ = self._ask(node, "health")
-        if health is None:
-            return records
         try:
-            result, ts = parse_health_body(json.loads(health), node)
-        except ValueError:
-            return records
+            health, silent = self._ask(node, "health")
+            if health is None:
+                raise _NotAboutTheNode(f"probe health of {node}: the host stopped answering: {silent}")
+            try:
+                result, ts = parse_health_body(json.loads(health), node)
+            except ValueError as error:
+                raise _NotAboutTheNode(f"probe health of {node}: {error}") from None
+        except _NotAboutTheNode as error:
+            return [*records, self._gap(str(error), now)]
         result["on_demand"] = True
         records.append(self._record("probe.health_check", node, result, now, ts, health))
         return records
@@ -168,6 +200,9 @@ class NodeProbeCollector(Collector):
             raise AdapterError(f"the probe key {self._key} cannot be read")
         records = []
         for node in due:
-            records += self._probe(node, now)
+            try:
+                records += self._probe(node, now)
+            except _NotAboutTheNode as error:
+                records.append(self._gap(str(error), now))
             self._due[node] = now + REPEAT_S
         return records
