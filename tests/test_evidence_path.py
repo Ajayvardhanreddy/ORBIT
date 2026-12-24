@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import tempfile
 import urllib.error
 from pathlib import Path
 
@@ -130,3 +131,95 @@ def test_the_server_away_for_two_minutes_loses_nothing_and_duplicates_nothing(wo
         "node.out_of_service",
     ]
     assert list(config.spool_dir.glob("*.jsonl")) == []
+
+
+class LabCommands:
+    """Answers every read-only command the collectors run with output recorded on the lab."""
+
+    def __init__(self) -> None:
+        self.health = (FIXTURES / "orbit-probe-health.root-disk-full.compute-02.json").read_text()
+
+    def __call__(self, argv, timeout):
+        program = Path(argv[0]).name
+        if program == "scontrol":
+            name = "scontrol-show-partition-json.all-idle.as-orbit.json" if "partition" in argv else None
+            return (FIXTURES / name).read_text() if name else DRAINED
+        if program == "squeue":
+            return (FIXTURES / "squeue-json.job-pinned-to-drained-node.as-orbit.json").read_text()
+        if program == "sacct":
+            return (FIXTURES / "sacct-json.day1-drill-jobs.as-orbit.json").read_text()
+        if program == "sacctmgr":
+            return (FIXTURES / "sacctmgr-show-event.hc-drain-and-down-by-person.as-orbit.txt").read_text()
+        if program == "journalctl":
+            return (FIXTURES / "journalctl-slurmctld-json.day1-drills.as-orbit.jsonl").read_text()
+        if program == "ssh" and argv[-1] == "node":
+            return (FIXTURES / "orbit-probe-node.running.compute-01.json").read_text()
+        if program == "ssh" and argv[-1] == "health":
+            return self.health.replace("compute-02", "compute-01")
+        raise AssertionError(f"unexpected command {argv}")
+
+
+def test_one_tick_of_every_collector_is_stored_and_none_is_refused(world, tmp_path):
+    from orbit.agent.collectors.accounting import EndedJobCollector, NodeEventCollector
+    from orbit.agent.collectors.confwatch import ConfigCollector
+    from orbit.agent.collectors.journal import HealthLogCollector, JournalCollector
+    from orbit.agent.collectors.nodeprobe import NodeProbeCollector
+    from orbit.agent.collectors.recorder import JobCollector, PartitionCollector
+
+    store, server, config = world
+    run = LabCommands()
+    adapter = SlurmAdapter(run=run, scontrol="scontrol", squeue="squeue", sacct="sacct", sacctmgr="sacctmgr")
+    logs = tmp_path / "remote" / "compute-02"
+    logs.mkdir(parents=True)
+    (logs / "slurm-healthcheck.log").write_text("")
+    # A config's subject id is its path, at most 128 characters; pytest's folders are longer.
+    short = tempfile.TemporaryDirectory(prefix="orbit-e2e-", dir="/tmp")
+    conf = Path(short.name) / "slurm.conf"
+    conf.write_text((Path(__file__).parent.parent / "farm" / "config" / "slurm.conf").read_text())
+    (tmp_path / "probe_key").write_text("not a real key\n")
+    journal = JournalCollector("slurmctld", run, "journalctl", "slurm-lab", "3f2c1ab")
+    first_line = (
+        (FIXTURES / "journalctl-slurmctld-json.day1-drills.as-orbit.jsonl").read_text().splitlines()[0]
+    )
+    journal.restore({"cursor": json.loads(first_line)["__CURSOR"]})
+    health = HealthLogCollector(
+        (str(tmp_path / "remote" / "*" / "slurm-healthcheck.log"),), "slurm-lab", "3f2c1ab"
+    )
+    collectors = [
+        NodeCollector(adapter, "slurm-lab", "3f2c1ab"),
+        JobCollector(adapter, "slurm-lab", "3f2c1ab"),
+        PartitionCollector(adapter, "slurm-lab", "3f2c1ab"),
+        health,
+        journal,
+        ConfigCollector((str(conf),), tmp_path / "state", "slurm-lab", "3f2c1ab"),
+        EndedJobCollector(adapter, "slurm-lab", "3f2c1ab"),
+        NodeEventCollector(adapter, "slurm-lab", "3f2c1ab"),
+        NodeProbeCollector(
+            run, "ssh", "orbit-probe", tmp_path / "probe_key", tmp_path / "known_hosts",
+            "slurm-lab", "3f2c1ab",
+            connect=lambda host, port, timeout: False,
+        ),
+    ]  # fmt: skip
+    agent = Agent(config, Client(config.server_url, config.token, opener=server), collectors)
+    agent.tick(now=1798059500.0)
+    drain_line = (FIXTURES / "remote-slurm-healthcheck.drain-lines.day1.log").read_text().splitlines()[0]
+    (logs / "slurm-healthcheck.log").write_text(drain_line + "\n")
+    agent.tick(now=1798059505.0)
+    kinds = {json.loads(line)["kind"] for line in store.export("slurm-lab")}
+    assert kinds == {
+        "node.out_of_service",
+        "job.seen",
+        "partition.changed",
+        "log.match",
+        "config.revision",
+        "job.ended",
+        "accounting.node_event",
+        "probe.node",
+        "probe.health_check",
+        "health.check_run",
+    }
+    assert list((config.spool_dir / "rejected").glob("*")) == []
+    assert list(config.spool_dir.glob("*.jsonl")) == []
+    (cell,) = store.cells()
+    assert set(cell["heartbeats"]["agent"]["body"]["collectors"].values()) == {"ok"}
+    short.cleanup()

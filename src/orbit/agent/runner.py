@@ -4,12 +4,16 @@ a heartbeat says how each collector is doing.
 
 When a collector's source fails, it writes one ``collector.gap`` record when the outage
 starts, not one per poll, and its heartbeat says "failing" until the source works again.
+Every record is checked against the contract before it goes into the spool. One that fails
+is replaced by a ``collector.gap`` naming the problem, because the server takes a batch whole
+or not at all and one bad record would cost the whole tick.
 A heartbeat that cannot reach the server is skipped: the next one says the same thing.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import sys
 import time
 from collections.abc import Sequence
@@ -23,7 +27,7 @@ from orbit.agent.config import AgentConfig
 from orbit.agent.shipper import Shipper
 from orbit.agent.spool import Spool
 from orbit.agent.state import StateFile
-from orbit.core.evidence import make_record
+from orbit.core.evidence import RAW_LIMIT, check_record, make_record
 
 
 class Server(Protocol):
@@ -78,8 +82,19 @@ class Agent:
             first = not self._status.get(collector.name, "").startswith("failing")
             self._status[collector.name] = f"failing: {error}"[:300]
             return [self._gap(collector, str(error), now)] if first else []
-        self._status[collector.name] = "ok"
-        return records
+        good = [record for record in records if not check_record(record)]
+        if len(good) == len(records):
+            self._status[collector.name] = "ok"
+            return records
+        # The server takes a batch whole or not at all, so one record that breaks the contract
+        # would cost every collector's records in this tick. It is replaced by a gap instead.
+        bad = [record for record in records if check_record(record)]
+        problems = sorted({problem for record in bad for problem in check_record(record)})
+        error = f"dropped {len(bad)} record(s) that break the contract: " + "; ".join(problems)
+        self._status[collector.name] = error[:300]
+        gap = self._gap(collector, error, now)
+        gap["raw"] = json.dumps(bad[0], sort_keys=True)[:RAW_LIMIT]
+        return [*good, gap]
 
     def tick(self, now: float | None = None) -> None:
         moment = time.time() if now is None else now

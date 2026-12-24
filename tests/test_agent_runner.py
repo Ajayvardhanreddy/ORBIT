@@ -195,6 +195,47 @@ def test_two_collectors_with_one_name_are_refused(tmp_path):
         Agent(config(tmp_path), FakeServer(), [Counting(), Counting()])
 
 
+class Malformed(Collector):
+    """Writes one record that breaks the contract: a subject id longer than 128 characters."""
+
+    name = "malformed"
+    label = "malformed"
+    source = "slurm.conf"
+
+    def command(self) -> str:
+        return "read /" + "x" * 140
+
+    def poll(self, now: float) -> list[dict]:
+        from orbit.core.evidence import make_record
+
+        return [
+            make_record(
+                cell="slurm-lab", source="slurm.conf", kind="config.revision",
+                subject=("config", "/" + "x" * 140),
+                payload={"path": "/x", "sha256": "0" * 64, "previous_sha256": None, "diff": None,
+                         "changed_keys": []},
+                collector="malformed@3f2c1ab", observed_at=now,
+            )
+        ]  # fmt: skip
+
+
+def test_a_record_that_breaks_the_contract_becomes_a_gap_and_costs_no_other_record(tmp_path):
+    """The server takes a batch whole or not at all. One bad record from one collector once
+    had a whole tick of every collector's records set aside as rejected."""
+    server = FakeServer()
+    nodes = NodeCollector(
+        SlurmAdapter(run=ScriptedCommands(IDLE), scontrol="scontrol"), "slurm-lab", "3f2c1ab"
+    )
+    Agent(config(tmp_path), server, [nodes, Malformed()]).tick(now=1000.0)
+    kinds = [record["kind"] for record in server.records]
+    assert kinds == ["node.in_service"] * 4 + ["collector.gap"]
+    gap = server.records[-1]
+    assert gap["payload"]["collector"] == "malformed"
+    assert "subject: id must be 1 to 128 characters" in gap["payload"]["error"]
+    assert all(check_record(record) == [] for record in server.records)
+    assert server.heartbeats[-1]["collectors"]["malformed"].startswith("dropped 1 record")
+
+
 def test_run_command_returns_output_and_turns_every_failure_into_an_adapter_error():
     assert run_command([sys.executable, "-c", "print('hi')"], timeout=10) == "hi\n"
     with pytest.raises(AdapterError, match="exit 3"):
